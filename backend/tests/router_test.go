@@ -104,3 +104,28 @@ func TestAdminRoutesRequireAuthenticationConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestCustomerProtectedRoutesRequireAuth(t *testing.T) {
+	router := httpapi.NewRouter(config.Load(), testLogger(), nil)
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/orders"},
+		{http.MethodGet, "/api/v1/auth/me"},
+		{http.MethodPatch, "/api/v1/auth/me"},
+		{http.MethodGet, "/api/v1/auth/orders"},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("attendu 401 CUSTOMER_AUTH_REQUIRED, reçu %d", rec.Code)
+			}
+			var env response.Envelope
+			if err := json.NewDecoder(rec.Body).Decode(&env); err != nil {
+				t.Fatalf("JSON invalide: %v", err)
+			}
+			if env.Code != "CUSTOMER_AUTH_REQUIRED" {
+				t.Fatalf("code attendu CUSTOMER_AUTH_REQUIRED, reçu %q", env.Code)
+			}
+		})
+	}
+}

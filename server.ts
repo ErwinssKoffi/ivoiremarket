@@ -22,10 +22,19 @@ async function startServer() {
   // En-têtes de sécurité HTTP & non-mise en cache des routes admin
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
+    if (isProd) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (req.path.startsWith('/api/v1/admin') || req.path.startsWith('/admin')) {
+    if (
+      req.path.startsWith('/api/v1/admin') ||
+      req.path.startsWith('/admin') ||
+      req.path.startsWith('/api/v1/auth') ||
+      req.path === '/connexion' ||
+      req.path === '/inscription' ||
+      req.path === '/mon-compte'
+    ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');

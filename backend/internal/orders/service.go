@@ -64,6 +64,26 @@ func NormalizePhone(phone string) string {
 	return digits
 }
 
+// IsValidCIPhone vérifie un numéro ivoirien à 10 chiffres (préfixes 01, 05, 07, 21, 25, 27).
+func IsValidCIPhone(phone string) bool {
+	norm := NormalizePhone(phone)
+	if len(norm) != 14 || !strings.HasPrefix(norm, "+225") {
+		return false
+	}
+	local := norm[4:]
+	for _, r := range local {
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	switch local[:2] {
+	case "01", "05", "07", "21", "25", "27":
+		return true
+	default:
+		return false
+	}
+}
+
 type OrderItemInput struct {
 	ProductID uuid.UUID  `json:"product_id"`
 	VariantID *uuid.UUID `json:"variant_id,omitempty"`
@@ -71,15 +91,17 @@ type OrderItemInput struct {
 }
 
 type CreateOrderInput struct {
-	FirstName     string           `json:"first_name"`
-	LastName      string           `json:"last_name"`
-	CustomerName  string           `json:"customer_name"`
-	CustomerPhone string           `json:"customer_phone"`
-	ZoneID        uuid.UUID        `json:"delivery_zone_id"`
-	Address       string           `json:"delivery_address"`
-	Landmark      string           `json:"delivery_landmark"`
-	Notes         string           `json:"delivery_notes"`
-	Items         []OrderItemInput `json:"items"`
+	FirstName               string           `json:"first_name"`
+	LastName                string           `json:"last_name"`
+	CustomerName            string           `json:"customer_name"`
+	CustomerPhone           string           `json:"customer_phone"`
+	ZoneID                  uuid.UUID        `json:"delivery_zone_id"`
+	Address                 string           `json:"delivery_address"`
+	Landmark                string           `json:"delivery_landmark"`
+	Notes                   string           `json:"delivery_notes"`
+	Items                   []OrderItemInput `json:"items"`
+	AuthenticatedCustomerID *uuid.UUID       `json:"-"`
+	AuthenticatedAccountID  *uuid.UUID       `json:"-"`
 }
 
 func (in CreateOrderInput) ResolvedCustomerName() string {
@@ -114,8 +136,13 @@ func RequestHash(input CreateOrderInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
+	h := sha256.New()
+	if input.AuthenticatedAccountID != nil {
+		_, _ = h.Write([]byte(input.AuthenticatedAccountID.String()))
+		_, _ = h.Write([]byte{':'})
+	}
+	_, _ = h.Write(raw)
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // CreateOrder crée une commande paiement à la livraison de manière atomique et idempotente.
@@ -179,15 +206,37 @@ func (s *Service) CreateOrder(ctx context.Context, idempotencyKey string, input 
 	}
 
 	var customerID uuid.UUID
-	err = tx.QueryRow(ctx,
-		`INSERT INTO customers (full_name, phone_normalized, city, neighborhood)
-		 VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (phone_normalized) DO UPDATE SET full_name = EXCLUDED.full_name, city = EXCLUDED.city, neighborhood = EXCLUDED.neighborhood, updated_at = NOW()
-		 RETURNING id`,
-		fullName, phoneNorm, city, neighborhood,
-	).Scan(&customerID)
-	if err != nil {
-		return nil, err
+	if input.AuthenticatedCustomerID != nil {
+		customerID = *input.AuthenticatedCustomerID
+		_, err = tx.Exec(ctx,
+			`UPDATE customers SET city = $1, neighborhood = $2, updated_at = NOW() WHERE id = $3`,
+			city, neighborhood, customerID,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if input.AuthenticatedAccountID != nil {
+			_, _ = tx.Exec(ctx,
+				`UPDATE customer_accounts
+				 SET default_zone_id = COALESCE(default_zone_id, $1),
+				     default_address = CASE WHEN default_address = '' THEN $2 ELSE default_address END,
+				     default_landmark = CASE WHEN default_landmark = '' THEN $3 ELSE default_landmark END,
+				     updated_at = NOW()
+				 WHERE id = $4`,
+				input.ZoneID, strings.TrimSpace(input.Address), strings.TrimSpace(input.Landmark), *input.AuthenticatedAccountID,
+			)
+		}
+	} else {
+		err = tx.QueryRow(ctx,
+			`INSERT INTO customers (full_name, phone_normalized, city, neighborhood)
+			 VALUES ($1, $2, $3, $4)
+			 ON CONFLICT (phone_normalized) DO UPDATE SET full_name = EXCLUDED.full_name, city = EXCLUDED.city, neighborhood = EXCLUDED.neighborhood, updated_at = NOW()
+			 RETURNING id`,
+			fullName, phoneNorm, city, neighborhood,
+		).Scan(&customerID)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	var subtotal, totalDiscount int64

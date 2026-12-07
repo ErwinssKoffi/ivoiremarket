@@ -1,4 +1,5 @@
 import { useAuthStore } from '../stores/authStore';
+import { useCustomerAuthStore } from '../stores/customerAuthStore';
 import { getSupabaseAccessToken, isSupabaseAuthConfigured } from './supabase';
 
 export class ApiError extends Error {
@@ -19,16 +20,17 @@ function resolveApiBase(): string {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { auth?: boolean } = {}
+  options: RequestInit & { auth?: boolean; customerAuth?: boolean } = {}
 ): Promise<T> {
-  const { auth = false, headers = {}, ...rest } = options;
+  const { auth = false, customerAuth = false, headers = {}, ...rest } = options;
   const reqHeaders = new Headers(headers);
   const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
   if (!reqHeaders.has('Content-Type') && rest.body && !isFormData) {
     reqHeaders.set('Content-Type', 'application/json');
   }
   const isAdminPath = auth || path.startsWith('/admin');
-  if (isAdminPath) {
+  const isCustomerPath = customerAuth || path.startsWith('/auth');
+  if (isAdminPath || isCustomerPath) {
     reqHeaders.set('X-Requested-With', 'XMLHttpRequest');
   }
   if (auth && !reqHeaders.has('Authorization')) {
@@ -39,12 +41,18 @@ export async function apiRequest<T>(
     if (token) {
       reqHeaders.set('Authorization', `Bearer ${token}`);
     }
+  } else if (isCustomerPath && !reqHeaders.has('Authorization')) {
+    const customerToken = useCustomerAuthStore.getState().token;
+    if (customerToken) {
+      reqHeaders.set('Authorization', `Bearer ${customerToken}`);
+    }
   }
 
   const base = resolveApiBase();
+  const needsCredentials = isAdminPath || isCustomerPath;
   const res = await fetch(`${base}/api/v1${path}`, {
     ...rest,
-    credentials: isAdminPath ? (base ? 'include' : 'same-origin') : rest.credentials,
+    credentials: needsCredentials ? (base ? 'include' : 'same-origin') : rest.credentials,
     headers: reqHeaders,
   });
 
@@ -57,6 +65,8 @@ export async function apiRequest<T>(
   if (!res.ok || json.success === false) {
     if (res.status === 401 && auth) {
       useAuthStore.getState().clearSession();
+    } else if (res.status === 401 && customerAuth) {
+      useCustomerAuthStore.getState().clearSession();
     }
     throw new ApiError(json.message || 'Erreur réseau', res.status, json.code || 'API_ERROR');
   }

@@ -34,7 +34,7 @@ const DEFAULT_EDITORIAL_SLIDES: HeroSlide[] = [
     eyebrow: 'Abidjan & Côte d’Ivoire · Paiement à la livraison',
     title: 'Équipements essentiels livrés chez vous en Côte d’Ivoire',
     subtitle:
-      'Commandez sans création de compte. Vérifiez votre article devant le livreur et réglez en espèces (FCFA) uniquement à la réception.',
+      'Créez votre compte en 30 secondes pour commander et suivre vos colis. Vérifiez votre article devant le livreur et réglez en espèces (FCFA) uniquement à la réception.',
     ctaLabel: 'Explorer le catalogue',
     targetUrl: '/boutique',
     secondaryLabel: 'Simuler ma livraison',
@@ -91,8 +91,8 @@ const TRUST_PILLARS = [
   {
     icon: CheckCircle2,
     color: 'text-emerald-700 bg-emerald-50 border-emerald-200/70',
-    title: 'Commande sans inscription',
-    desc: 'Nom, téléphone et commune suffisent.',
+    title: 'Suivi dans votre compte',
+    desc: 'Inscription gratuite en 30 secondes.',
   },
   {
     icon: ShieldCheck,

@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { isValidCIPhone, normalizeCIPhone } from '../utils/phone';
 import { CheckoutPage } from '../pages/checkout/CheckoutPage';
 import { useCartStore } from '../stores/cartStore';
+import { useCustomerAuthStore } from '../stores/customerAuthStore';
+import type { CustomerAccount } from '../types';
 
 const MOCK_ZONES = [
   {
@@ -28,6 +30,20 @@ const MOCK_ZONES = [
   },
 ];
 
+const MOCK_CUSTOMER: CustomerAccount = {
+  id: 'acc-1',
+  customer_id: 'cust-1',
+  first_name: 'Awa',
+  last_name: 'Diallo',
+  full_name: 'Awa Diallo',
+  email: 'awa@exemple.ci',
+  phone: '+2250744556677',
+  default_zone_id: null,
+  default_address: '',
+  default_landmark: '',
+  created_at: '2026-12-07T00:00:00Z',
+};
+
 function renderCheckout() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -35,6 +51,8 @@ function renderCheckout() {
       <MemoryRouter initialEntries={['/commande']}>
         <Routes>
           <Route path="/commande" element={<CheckoutPage />} />
+          <Route path="/connexion" element={<div>Page Connexion Client</div>} />
+          <Route path="/inscription" element={<div>Page Inscription Client</div>} />
           <Route path="/commande/confirmation/:orderNumber" element={<div>Confirmation affichée</div>} />
           <Route path="/boutique" element={<div>Boutique</div>} />
         </Routes>
@@ -65,11 +83,11 @@ describe('Validation téléphone Côte d’Ivoire (phone.ts)', () => {
   it('rejette les numéros trop courts, étrangers ou au préfixe inexistant en CI', () => {
     for (const bad of [
       '',
-      '07 01 02 03', // 8 chiffres (ancien format)
-      '09 01 02 03 04', // préfixe mobile inexistant
-      '06 12 34 56 78', // numéro français
+      '07 01 02 03',
+      '09 01 02 03 04',
+      '06 12 34 56 78',
       '+33 6 12 34 56 78',
-      '070102030499', // trop long
+      '070102030499',
       'bonjour12345',
     ]) {
       expect(isValidCIPhone(bad), `Devrait rejeter ${bad}`).toBe(false);
@@ -79,8 +97,10 @@ describe('Validation téléphone Côte d’Ivoire (phone.ts)', () => {
 
 describe('CheckoutPage', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
     useCartStore.setState({ items: [], favorites: [], recentlyViewed: [], selectedZoneId: '', drawerOpen: false });
+    useCustomerAuthStore.setState({ token: null, customer: null, hydrated: true });
   });
 
   it('affiche un état vide lorsque le panier ne contient aucun article', () => {
@@ -91,12 +111,64 @@ describe('CheckoutPage', () => {
     expect(screen.getByText(/Aucun article à commander/i)).toBeInTheDocument();
   });
 
-  it('bloque la soumission pour un téléphone ivoirien invalide', async () => {
+  it('exige l’authentification avant validation quand le client n’est pas connecté', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/delivery/zones')) {
+        return new Response(JSON.stringify({ success: true, data: MOCK_ZONES }), { status: 200 });
+      }
+      if (url.endsWith('/auth/login') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({ success: true, data: { token: 'cust-tok-1', customer: MOCK_CUSTOMER } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ success: false }), { status: 404 });
+    });
+
+    useCartStore.setState({
+      items: [
+        {
+          productId: 'p1',
+          slug: 'mini-ring-light',
+          name: 'Mini ring light',
+          sku: 'IVM-TC-005',
+          indicativePriceXof: 14000,
+          imageUrl: null,
+          quantity: 1,
+          maxStock: 10,
+        },
+      ],
+    });
+
+    renderCheckout();
+
+    expect(screen.getByText(/Authentifiez-vous avant de valider votre commande/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /CONFIRMER MA COMMANDE/i })).not.toBeInTheDocument();
+
+    const loginLink = screen.getByRole('link', { name: /Page de connexion/i });
+    const registerLink = screen.getByRole('link', { name: /Créer un compte/i });
+    expect(loginLink).toHaveAttribute('href', '/connexion?redirect=/commande');
+    expect(registerLink).toHaveAttribute('href', '/inscription?redirect=/commande');
+
+    // Connexion rapide intégrée déverrouille immédiatement le formulaire pré-rempli
+    await user.type(screen.getByLabelText(/E-mail ou téléphone ivoirien/i), 'awa@exemple.ci');
+    await user.type(screen.getByLabelText(/^Mot de passe \*/i), 'MonPass2026');
+    await user.click(screen.getByRole('button', { name: /Me connecter et accéder à la validation/i }));
+
+    expect(await screen.findByRole('button', { name: /CONFIRMER MA COMMANDE/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Prénom/i)).toHaveValue('Awa');
+    expect(screen.getByLabelText(/^Nom \*/i)).toHaveValue('Diallo');
+  });
+
+  it('bloque la soumission pour un téléphone ivoirien invalide (client connecté)', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ success: true, data: MOCK_ZONES }), { status: 200 })
     );
 
+    useCustomerAuthStore.setState({ token: 'cust-tok-1', customer: MOCK_CUSTOMER, hydrated: true });
     useCartStore.setState({
       items: [
         {
@@ -115,9 +187,9 @@ describe('CheckoutPage', () => {
     renderCheckout();
     await waitFor(() => expect(screen.getByRole('option', { name: /Cocody/i })).toBeInTheDocument());
 
-    await user.type(screen.getByLabelText(/Prénom/i), 'Konan');
-    await user.type(screen.getByLabelText(/^Nom \*/i), 'Yao');
-    await user.type(screen.getByLabelText(/Téléphone/i), '09 11 22 33 44');
+    const phoneInput = screen.getByLabelText(/Téléphone/i);
+    await user.clear(phoneInput);
+    await user.type(phoneInput, '09 11 22 33 44');
     await user.selectOptions(screen.getByLabelText(/Zone de livraison/i), 'zone-cocody');
     await user.type(screen.getByLabelText(/Quartier & Adresse/i), 'Angré 8e tranche');
     await user.type(screen.getByLabelText(/Point de repère/i), 'Carrefour Gestoci');
@@ -125,11 +197,10 @@ describe('CheckoutPage', () => {
     await user.click(screen.getByRole('button', { name: /CONFIRMER MA COMMANDE/i }));
 
     expect(await screen.findByText(/Numéro ivoirien invalide/i)).toBeInTheDocument();
-    // Aucun appel POST /orders ne doit avoir été déclenché
     expect(fetchMock.mock.calls.some(([, opts]) => opts?.method === 'POST')).toBe(false);
   });
 
-  it('calcule les frais de livraison, envoie Idempotency-Key et vide le panier sur succès', async () => {
+  it('calcule les frais de livraison, envoie Authorization + Idempotency-Key et vide le panier sur succès', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -148,6 +219,7 @@ describe('CheckoutPage', () => {
       return new Response(JSON.stringify({ success: false }), { status: 404 });
     });
 
+    useCustomerAuthStore.setState({ token: 'cust-tok-valid', customer: MOCK_CUSTOMER, hydrated: true });
     useCartStore.setState({
       items: [
         {
@@ -169,9 +241,6 @@ describe('CheckoutPage', () => {
     await user.selectOptions(screen.getByLabelText(/Zone de livraison/i), 'zone-cocody');
     expect(screen.getByText(/31[\s\u00a0\u202f]500 FCFA/)).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Prénom/i), 'Awa');
-    await user.type(screen.getByLabelText(/^Nom \*/i), 'Diallo');
-    await user.type(screen.getByLabelText(/Téléphone/i), '07 44 55 66 77');
     await user.type(screen.getByLabelText(/Quartier & Adresse/i), 'Riviera Palmeraie');
     await user.type(screen.getByLabelText(/Point de repère/i), 'Pharmacie Saint Viateur');
 
@@ -184,5 +253,7 @@ describe('CheckoutPage', () => {
     expect(postCall).toBeDefined();
     const headers = new Headers(postCall?.[1]?.headers);
     expect(headers.get('Idempotency-Key')).toBeTruthy();
+    expect(headers.get('Authorization')).toBe('Bearer cust-tok-valid');
+    expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest');
   });
 });

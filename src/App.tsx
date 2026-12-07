@@ -16,6 +16,9 @@ import { CheckoutPage } from './pages/checkout/CheckoutPage';
 import { OrderConfirmationPage } from './pages/checkout/OrderConfirmationPage';
 import { OrderTrackingPage } from './pages/tracking/OrderTrackingPage';
 import { DeliveryInfoPage, NotFoundPage, StaticContentPage } from './pages/storefront/InfoPages';
+import { CustomerLoginPage } from './pages/auth/CustomerLoginPage';
+import { CustomerRegisterPage } from './pages/auth/CustomerRegisterPage';
+import { CustomerAccountPage } from './pages/auth/CustomerAccountPage';
 
 import { AdminAuthGate } from './pages/admin/AdminAuthGate';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -112,6 +115,9 @@ export default function App() {
                   <Route path="/recherche" element={<SearchPage />} />
                   <Route path="/favoris" element={<FavoritesPage />} />
                   <Route path="/panier" element={<CartPage />} />
+                  <Route path="/connexion" element={<CustomerLoginPage />} />
+                  <Route path="/inscription" element={<CustomerRegisterPage />} />
+                  <Route path="/mon-compte" element={<CustomerAccountPage />} />
                   <Route path="/commande" element={<CheckoutPage />} />
                   <Route path="/commande/confirmation/:orderNumber" element={<OrderConfirmationPage />} />
                   <Route path="/suivi-commande" element={<OrderTrackingPage />} />

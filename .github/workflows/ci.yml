@@ -63,7 +63,7 @@ jobs:
             id text PRIMARY KEY, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
           );
           SQL
-          for f in supabase/migrations/00001_initial_schema.sql supabase/migrations/00002_rls_and_roles.sql supabase/migrations/00003_column_security_and_indexes.sql; do
+          for f in $(ls supabase/migrations/*.sql | sort); do
             awk '/-- \+goose Down/{exit} {print}' "$f" | psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1
           done
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/seed/001_initial_catalog.sql

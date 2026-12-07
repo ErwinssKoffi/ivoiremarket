@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { apiRequest } from '../../services/api';
 import type { ProductPublic } from '../../types';
 import { useCartStore } from '../../stores/cartStore';
+import { useCustomerAuthStore } from '../../stores/customerAuthStore';
 import { formatXOF } from '../../utils/format';
 import { Button } from '../ui';
 import { DeliveryEstimator } from '../storefront/DeliveryEstimator';
@@ -15,6 +16,7 @@ import { EASE_EDITORIAL } from '../motion/MotionPrimitives';
 export function CartDrawer() {
   const { items, recentlyViewed, drawerOpen, setDrawerOpen, addItem, updateQuantity, removeItem } =
     useCartStore();
+  const customer = useCustomerAuthStore((s) => s.customer);
 
   const suggestionsQuery = useQuery({
     queryKey: ['public-products-drawer-suggestions'],
@@ -106,7 +108,7 @@ export function CartDrawer() {
                   <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                   <p className="text-sm font-medium text-slate-700">Votre panier est vide</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Ajoutez des articles depuis le catalogue pour commander sans inscription.
+                    Ajoutez des articles depuis le catalogue puis connectez-vous pour valider votre commande.
                   </p>
                   <Link to="/boutique" onClick={() => setDrawerOpen(false)}>
                     <Button variant="primary" size="sm" className="mt-4">
@@ -264,6 +266,7 @@ export function CartDrawer() {
                 </div>
                 <p className="text-[11px] text-slate-500">
                   Paiement en espèces (FCFA) à la réception après vérification du colis.
+                  {!customer && ' Connexion client requise avant validation.'}
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <Link to="/panier" onClick={() => setDrawerOpen(false)}>

@@ -121,3 +121,22 @@ export interface AdminUser {
   fullName: string;
   roles: string[];
 }
+
+export interface CustomerAccount {
+  id: string;
+  customer_id: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  default_zone_id: string | null;
+  default_address: string;
+  default_landmark: string;
+  created_at: string;
+}
+
+export interface CustomerAuthResponse {
+  token: string;
+  customer: CustomerAccount;
+}
