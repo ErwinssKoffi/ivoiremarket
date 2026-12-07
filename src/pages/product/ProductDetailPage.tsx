@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Banknote, Check, Heart, Minus, Plus, ShieldCheck, ShoppingBag, Truck, ZoomIn } from 'lucide-react';
@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { apiRequest } from '../../services/api';
 import type { ProductPublic } from '../../types';
 import { useCartStore } from '../../stores/cartStore';
+import { DEFAULT_SEO_DESCRIPTION, resolveAbsoluteUrl, usePageSEO } from '../../utils/seo';
 import { Button, ErrorState, LoadingSkeleton, Modal, PriceDisplay } from '../../components/ui';
 import { ProductCard } from '../../components/products/ProductCard';
 
@@ -24,6 +25,101 @@ export function ProductDetailPage() {
     queryFn: () => apiRequest<ProductPublic>(`/products/${slug}`),
     enabled: Boolean(slug),
   });
+
+  const seoPayload = useMemo(() => {
+    if (!product) {
+      return {
+        title: isError ? 'Produit introuvable — IvoireMarché' : 'Chargement produit — IvoireMarché',
+        description: DEFAULT_SEO_DESCRIPTION,
+        canonicalPath: slug ? `/produit/${slug}` : '/boutique',
+        ogType: 'website' as const,
+        ogImage: null,
+        jsonLd: null,
+      };
+    }
+    const variant = product.variants?.find((v) => v.id === selectedVariantId) || null;
+    const price =
+      variant?.sale_price_xof && variant.sale_price_xof > 0
+        ? variant.sale_price_xof
+        : product.sale_price_xof;
+    const imgList =
+      product.images && product.images.length > 0
+        ? product.images.map((i) => resolveAbsoluteUrl(i.image_url))
+        : product.image_url
+        ? [resolveAbsoluteUrl(product.image_url)]
+        : [];
+    const pageUrl = resolveAbsoluteUrl(`/produit/${product.slug}`);
+    const desc =
+      product.seo_description?.trim() ||
+      product.short_description?.trim() ||
+      product.description?.trim() ||
+      `${product.name} livré en Côte d'Ivoire avec paiement en espèces à la livraison (FCFA).`;
+
+    const productLd: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.name,
+      sku: variant?.sku || product.sku,
+      description: desc,
+      category: product.category_name,
+      url: pageUrl,
+      brand: {
+        '@type': 'Brand',
+        name: 'IvoireMarché',
+      },
+      offers: {
+        '@type': 'Offer',
+        url: pageUrl,
+        priceCurrency: 'XOF',
+        price: Math.round(price),
+        availability:
+          product.available_stock > 0
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+        itemCondition: 'https://schema.org/NewCondition',
+        acceptedPaymentMethod: 'http://purl.org/goodrelations/v1#Cash',
+        areaServed: {
+          '@type': 'Country',
+          name: "Côte d'Ivoire",
+        },
+        seller: {
+          '@type': 'Organization',
+          name: 'IvoireMarché',
+        },
+      },
+    };
+    if (imgList.length > 0) {
+      productLd.image = imgList;
+    }
+
+    const breadcrumbLd: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Accueil', item: resolveAbsoluteUrl('/') },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: product.category_name,
+          item: resolveAbsoluteUrl(`/categorie/${product.category_slug}`),
+        },
+        { '@type': 'ListItem', position: 3, name: product.name, item: pageUrl },
+      ],
+    };
+
+    return {
+      title: product.seo_title?.trim()
+        ? `${product.seo_title.trim()} — IvoireMarché`
+        : `${product.name} (${product.category_name}) — IvoireMarché`,
+      description: desc,
+      canonicalPath: `/produit/${product.slug}`,
+      ogType: 'product' as const,
+      ogImage: imgList[0] || null,
+      jsonLd: [productLd, breadcrumbLd],
+    };
+  }, [product, isError, slug, selectedVariantId]);
+
+  usePageSEO(seoPayload);
 
   if (isLoading) {
     return (

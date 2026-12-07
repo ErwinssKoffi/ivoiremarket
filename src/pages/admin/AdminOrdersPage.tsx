@@ -1,17 +1,206 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CheckCircle2, Eye, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiRequest } from '../../services/api';
 import type { OrderStatus, OrderSummary } from '../../types';
-import { formatXOF, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../../utils/format';
+import { formatDate, formatXOF, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../../utils/format';
 import { Button, EmptyState, Input, LoadingSkeleton, Modal, PageHeader, StatusTag } from '../../components/ui';
 
-interface OrderDetail extends OrderSummary {
+export interface OrderDetail extends OrderSummary {
   delivery_notes: string;
-  items: Array<{ id: string; product_name_snapshot: string; product_sku_snapshot: string; unit_price_xof: number; quantity: number; total_xof: number }>;
+  discount_xof?: number;
+  items: Array<{
+    id: string;
+    product_name_snapshot: string;
+    product_sku_snapshot: string;
+    unit_price_xof: number;
+    quantity: number;
+    total_xof: number;
+  }>;
   history: Array<{ previous_status: string | null; new_status: OrderStatus; reason: string; created_at: string }>;
   payments: Array<{ status: string; amount_xof: number; collected_by: string; collected_at: string | null; notes: string }>;
+}
+
+/**
+ * Vue dédiée au bon de préparation imprimable (masquée à l'écran, isolée seule sur A4 via @media print).
+ */
+export function PickingSlipPrintView({ detail }: { detail: OrderDetail }) {
+  useEffect(() => {
+    document.body.classList.add('has-picking-slip');
+    return () => {
+      document.body.classList.remove('has-picking-slip');
+    };
+  }, []);
+
+  const totalUnits = detail.items.reduce((sum, it) => sum + it.quantity, 0);
+  const amountDue = detail.payment_status === 'paid' ? 0 : detail.total_xof;
+
+  const content = (
+    <section
+      id="picking-slip-print"
+      aria-label={`Bon de préparation ${detail.order_number}`}
+      className="picking-slip-print-root text-[#0F172A] text-sm"
+    >
+      <div className="border-2 border-[#0F172A] rounded-lg p-6 space-y-6">
+        {/* En-tête */}
+        <header className="flex items-start justify-between gap-4 border-b-2 border-[#0F172A] pb-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
+              IvoireMarché · Côte d’Ivoire
+            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight mt-1">BON DE PRÉPARATION</h1>
+            <p className="text-xs text-slate-600 mt-1">
+              Logistique Abidjan &amp; Intérieur · Paiement en espèces à la livraison (COD)
+            </p>
+          </div>
+          <div className="text-right space-y-1">
+            <p className="text-xs uppercase text-slate-500">Référence commande</p>
+            <p className="text-xl font-mono font-extrabold tracking-tight">{detail.order_number}</p>
+            <p className="text-xs text-slate-600">Créée le {formatDate(detail.created_at)}</p>
+            <p className="inline-block text-xs font-semibold border border-[#0F172A] px-2 py-0.5 rounded">
+              {ORDER_STATUS_META[detail.status].label}
+            </p>
+          </div>
+        </header>
+
+        {/* Client & Adresse de livraison */}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="border border-slate-300 rounded-md p-3.5 space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Destinataire</p>
+            <p className="text-base font-bold">{detail.customer_name}</p>
+            <p className="font-mono text-sm font-semibold">{detail.customer_phone}</p>
+            {detail.courier_name && (
+              <p className="text-xs text-slate-700 pt-1.5 border-t border-slate-200 mt-1.5">
+                <strong>Livreur affecté :</strong> {detail.courier_name}
+                {detail.courier_phone ? ` (${detail.courier_phone})` : ''}
+              </p>
+            )}
+          </div>
+          <div className="border border-slate-300 rounded-md p-3.5 space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Adresse de livraison</p>
+            <p className="font-semibold">
+              {detail.delivery_city}
+              {detail.delivery_commune ? ` · ${detail.delivery_commune}` : ''}
+              {detail.delivery_neighborhood ? ` (${detail.delivery_neighborhood})` : ''}
+            </p>
+            <p className="text-xs text-slate-800">{detail.delivery_address}</p>
+            <p className="text-xs font-bold bg-slate-100 border border-slate-300 rounded px-2 py-1 mt-1">
+              Repère : {detail.delivery_landmark || 'Non précisé'}
+            </p>
+            {detail.delivery_notes && (
+              <p className="text-xs text-slate-700 italic pt-1">Note : {detail.delivery_notes}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Liste des articles à prélever */}
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+            Articles à prélever ({detail.items.length} réf. · {totalUnits} unité{totalUnits > 1 ? 's' : ''})
+          </p>
+          <table className="w-full border-collapse border border-slate-400 text-xs">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="border border-slate-400 px-2 py-2 text-center w-10">OK</th>
+                <th className="border border-slate-400 px-2.5 py-2 text-left font-bold">SKU</th>
+                <th className="border border-slate-400 px-2.5 py-2 text-left font-bold">Désignation</th>
+                <th className="border border-slate-400 px-2.5 py-2 text-center font-bold w-14">Qté</th>
+                <th className="border border-slate-400 px-2.5 py-2 text-right font-bold">PU (FCFA)</th>
+                <th className="border border-slate-400 px-2.5 py-2 text-right font-bold">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.items.map((it) => (
+                <tr key={it.id}>
+                  <td className="border border-slate-400 px-2 py-2.5 text-center font-mono">☐</td>
+                  <td className="border border-slate-400 px-2.5 py-2.5 font-mono font-semibold">
+                    {it.product_sku_snapshot}
+                  </td>
+                  <td className="border border-slate-400 px-2.5 py-2.5 font-medium">{it.product_name_snapshot}</td>
+                  <td className="border border-slate-400 px-2.5 py-2.5 text-center font-mono font-bold text-sm">
+                    {it.quantity}
+                  </td>
+                  <td className="border border-slate-400 px-2.5 py-2.5 text-right font-mono tabular-nums">
+                    {formatXOF(it.unit_price_xof)}
+                  </td>
+                  <td className="border border-slate-400 px-2.5 py-2.5 text-right font-mono font-semibold tabular-nums">
+                    {formatXOF(it.total_xof)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Récapitulatif financier & Montant COD */}
+        <div className="grid grid-cols-2 gap-4 items-stretch">
+          <div className="border-2 border-[#0F172A] rounded-md p-4 bg-slate-50 flex flex-col justify-between">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Mode de règlement : Espèces à la livraison (COD)
+            </p>
+            <div className="mt-2">
+              <p className="text-xs text-slate-600">
+                Statut encaissement : <strong>{PAYMENT_STATUS_META[detail.payment_status].label}</strong>
+              </p>
+              <p className="text-xs uppercase font-bold text-slate-700 mt-2">
+                Montant COD à encaisser à la remise
+              </p>
+              <p className="text-2xl font-mono font-extrabold tabular-nums mt-0.5">
+                {formatXOF(amountDue)}
+              </p>
+            </div>
+          </div>
+
+          <div className="border border-slate-300 rounded-md p-4 space-y-1.5 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Sous-total articles</span>
+              <span className="font-mono tabular-nums">{formatXOF(detail.subtotal_xof)}</span>
+            </div>
+            {(detail.discount_xof ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-slate-600">Remise promotionnelle</span>
+                <span className="font-mono tabular-nums">-{formatXOF(detail.discount_xof ?? 0)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-slate-600">Frais de livraison</span>
+              <span className="font-mono tabular-nums">{formatXOF(detail.delivery_fee_xof)}</span>
+            </div>
+            <div className="flex justify-between pt-2 mt-2 border-t-2 border-[#0F172A] text-sm font-extrabold">
+              <span>Total commande</span>
+              <span className="font-mono tabular-nums">{formatXOF(detail.total_xof)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Signatures & contrôle colis */}
+        <div className="grid grid-cols-3 gap-4 pt-2 text-[11px]">
+          <div className="border border-slate-300 rounded-md p-3 h-20 flex flex-col justify-between">
+            <span className="font-bold uppercase text-slate-500">Préparateur (nom &amp; visa)</span>
+            <span className="text-slate-400">Date / heure : ____/____  ____:____</span>
+          </div>
+          <div className="border border-slate-300 rounded-md p-3 h-20 flex flex-col justify-between">
+            <span className="font-bold uppercase text-slate-500">Livreur (prise en charge)</span>
+            <span className="text-slate-400">Signature :</span>
+          </div>
+          <div className="border border-slate-300 rounded-md p-3 h-20 flex flex-col justify-between">
+            <span className="font-bold uppercase text-slate-500">Client (colis vérifié)</span>
+            <span className="text-slate-400">Signature :</span>
+          </div>
+        </div>
+
+        <footer className="text-[10px] text-slate-500 flex justify-between border-t border-slate-200 pt-2">
+          <span>Vérification du colis autorisée devant le livreur avant règlement en espèces (FCFA).</span>
+          <span>Imprimé le {formatDate(new Date().toISOString())}</span>
+        </footer>
+      </div>
+    </section>
+  );
+
+  if (typeof document === 'undefined') return content;
+  return createPortal(content, document.body);
 }
 
 export function AdminOrdersPage() {
@@ -93,7 +282,7 @@ export function AdminOrdersPage() {
         subtitle="Confirmez la disponibilité pour réserver le stock. L'encaissement est validé séparément après remise des fonds."
       />
 
-      <div className="flex flex-wrap gap-1.5 bg-white border border-slate-200 rounded-xl p-2">
+      <div className="flex flex-wrap gap-1.5 bg-white border border-slate-200 rounded-xl p-2 no-print">
         {[
           { k: '', l: 'Toutes' },
           { k: 'pending_confirmation', l: 'En attente' },
@@ -125,7 +314,7 @@ export function AdminOrdersPage() {
           description="Les commandes passées depuis la boutique apparaîtront ici pour confirmation, préparation, livraison et encaissement."
         />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto no-print">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
               <tr>
@@ -179,7 +368,7 @@ export function AdminOrdersPage() {
                 <StatusTag label={ORDER_STATUS_META[detail.status].label} tone={ORDER_STATUS_META[detail.status].tone} />
                 <StatusTag label={PAYMENT_STATUS_META[detail.payment_status].label} tone={PAYMENT_STATUS_META[detail.payment_status].tone} />
               </div>
-              <Button size="sm" variant="ghost" onClick={() => window.print()} className="no-print">
+              <Button size="sm" variant="secondary" onClick={() => window.print()} className="no-print">
                 <Printer className="w-4 h-4" />
                 <span>Bon de préparation</span>
               </Button>
@@ -194,9 +383,15 @@ export function AdminOrdersPage() {
               <div>
                 <p className="text-xs text-slate-500">Livraison</p>
                 <p className="font-medium text-[#0F172A]">
-                  {detail.delivery_city} · {detail.delivery_commune} ({detail.delivery_neighborhood})
+                  {detail.delivery_city} · {detail.delivery_commune}
+                  {detail.delivery_neighborhood ? ` (${detail.delivery_neighborhood})` : ''}
                 </p>
-                <p className="text-xs text-slate-600">{detail.delivery_address} — Repère : {detail.delivery_landmark}</p>
+                <p className="text-xs text-slate-600">
+                  {detail.delivery_address} — Repère : {detail.delivery_landmark || 'Non précisé'}
+                </p>
+                {detail.delivery_notes && (
+                  <p className="text-xs text-slate-500 italic mt-1">Note : {detail.delivery_notes}</p>
+                )}
               </div>
             </div>
 
@@ -263,6 +458,9 @@ export function AdminOrdersPage() {
           </div>
         )}
       </Modal>
+
+      {/* Bon de préparation dédié monté dans document.body pour @media print */}
+      {selectedId && detail && <PickingSlipPrintView detail={detail} />}
 
       <Modal open={collectModalOpen} onClose={() => setCollectModalOpen(false)} title="Confirmation d’encaissement espèces">
         <form onSubmit={submitCollection} className="space-y-4">

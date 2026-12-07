@@ -6,6 +6,7 @@ import { apiRequest } from '../../services/api';
 import type { AdminProduct, Banner, Category, DeliveryZone, OrderStatus, PaymentStatus } from '../../types';
 import { formatDate, formatXOF, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../../utils/format';
 import { Button, Input, LoadingSkeleton, Modal, PageHeader, Select, StatCard, StatusTag } from '../../components/ui';
+import { ImageUploadField } from '../../components/ui/ImageUploadField';
 
 export function AdminDeliveriesPage() {
   const qc = useQueryClient();
@@ -518,7 +519,13 @@ export function AdminCategoriesPage() {
             <Input label="Nom *" value={editing.name || ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
             <Input label="Slug *" value={editing.slug || ''} onChange={(e) => setEditing({ ...editing, slug: e.target.value })} required />
             <Input label="Description" value={editing.description || ''} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
-            <Input label="Image URL" value={editing.image_url || ''} onChange={(e) => setEditing({ ...editing, image_url: e.target.value })} />
+            <ImageUploadField
+              label="Image catégorie"
+              bucket="category-images"
+              prefix="categories"
+              value={editing.image_url || ''}
+              onChange={(url) => setEditing({ ...editing, image_url: url })}
+            />
             <Input label="Ordre d'affichage" type="number" value={editing.display_order ?? 0} onChange={(e) => setEditing({ ...editing, display_order: Number(e.target.value) })} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setEditing(null)}>Annuler</Button>
@@ -721,7 +728,14 @@ export function AdminBannersPage() {
           <form onSubmit={handleSave} className="space-y-4">
             <Input label="Titre *" value={editing.title || ''} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required />
             <Input label="Sous-titre" value={editing.subtitle || ''} onChange={(e) => setEditing({ ...editing, subtitle: e.target.value })} />
-            <Input label="Image URL *" value={editing.image_url || ''} onChange={(e) => setEditing({ ...editing, image_url: e.target.value })} required />
+            <ImageUploadField
+              label="Image bannière"
+              bucket="banner-images"
+              prefix="banners"
+              required
+              value={editing.image_url || ''}
+              onChange={(url) => setEditing({ ...editing, image_url: url })}
+            />
             <div className="grid grid-cols-2 gap-3">
               <Input label="Lien cible" value={editing.target_url || ''} onChange={(e) => setEditing({ ...editing, target_url: e.target.value })} />
               <Input label="Ordre" type="number" value={editing.display_order ?? 1} onChange={(e) => setEditing({ ...editing, display_order: Number(e.target.value) })} />

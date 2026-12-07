@@ -26,6 +26,35 @@ func TestComputeLandedCostsByValueIntegerXOF(t *testing.T) {
 	}
 }
 
+func TestComputeLandedCostsByWeightAndAllCommonCharges(t *testing.T) {
+	items := []LandedCostItem{
+		{ItemID: uuid.New(), ProductID: "p1", QuantityReceived: 10, PurchaseUnitXOF: 3000, UnitWeightKg: 0.2}, // 2 kg total (20%)
+		{ItemID: uuid.New(), ProductID: "p2", QuantityReceived: 10, PurchaseUnitXOF: 3000, UnitWeightKg: 0.8}, // 8 kg total (80%)
+	}
+	common := CommonImportCosts{
+		TransportXOF: 40000,
+		InsuranceXOF: 10000,
+		CustomsXOF:   25000,
+		ForwarderXOF: 15000,
+		OtherXOF:     10000,
+	} // Total commun = 100 000 FCFA -> 20 000 sur p1 (+2 000/u), 80 000 sur p2 (+8 000/u)
+	out, err := ComputeLandedCosts(items, common, AllocateByWeight)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[0].LandedUnitCostXOF != 5000 {
+		t.Fatalf("coût rendu poids p1 attendu 5000, reçu %d", out[0].LandedUnitCostXOF)
+	}
+	if out[1].LandedUnitCostXOF != 11000 {
+		t.Fatalf("coût rendu poids p2 attendu 11000, reçu %d", out[1].LandedUnitCostXOF)
+	}
+	totalLanded := out[0].LandedUnitCostXOF*out[0].QuantityReceived + out[1].LandedUnitCostXOF*out[1].QuantityReceived
+	expectedTotal := int64(10*3000 + 10*3000 + 100000)
+	if totalLanded != expectedTotal {
+		t.Fatalf("somme totale attendue %d FCFA, reçue %d FCFA", expectedTotal, totalLanded)
+	}
+}
+
 func TestComputeLandedCostsRemainderGoesToLastLine(t *testing.T) {
 	items := []LandedCostItem{
 		{ItemID: uuid.New(), ProductID: "p1", QuantityReceived: 1, PurchaseUnitXOF: 100, UnitWeightKg: 0.5},

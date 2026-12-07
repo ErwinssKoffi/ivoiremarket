@@ -1,4 +1,5 @@
 import { apiRequest } from '../services/api';
+import { isSupabaseAuthConfigured, signOutSupabase } from '../services/supabase';
 import { useAuthStore } from '../stores/authStore';
 
 const CONSOLE_UNLOCK_KEY = 'im_admin_console_unlocked';
@@ -30,10 +31,13 @@ export function unlockAdminConsole(redirect = true): string {
 
 export async function lockAdminConsole(redirect = false): Promise<string> {
   if (typeof window === 'undefined') return '/';
+  if (isSupabaseAuthConfigured()) {
+    await signOutSupabase();
+  }
   try {
     await apiRequest('/admin/logout', { method: 'POST', auth: true });
   } catch {
-    // Ignore si déjà déconnecté ou expiré
+    // Ignore si déjà déconnecté, expiré ou backend Go stateless JWT
   }
   try {
     window.sessionStorage.removeItem(CONSOLE_UNLOCK_KEY);

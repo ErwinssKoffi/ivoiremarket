@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Banknote, CheckCircle2, ShieldCheck, Truck } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 import type { Banner, Category, ProductPublic } from '../../types';
+import { DEFAULT_SEO_DESCRIPTION, DEFAULT_SEO_TITLE, resolveAbsoluteUrl, usePageSEO } from '../../utils/seo';
 import { CategoryCard } from '../../components/products/CategoryCard';
 import { ProductCard } from '../../components/products/ProductCard';
 import { Button, EmptyState, LoadingSkeleton } from '../../components/ui';
@@ -24,6 +26,29 @@ export function HomePage() {
   const heroBanner = bannersQuery.data?.[0];
   const categories = categoriesQuery.data || [];
   const products = productsQuery.data?.items || [];
+
+  const homeJsonLd = useMemo(
+    () => ({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'IvoireMarché',
+      url: resolveAbsoluteUrl('/'),
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${resolveAbsoluteUrl('/recherche')}?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    }),
+    []
+  );
+
+  usePageSEO({
+    title: DEFAULT_SEO_TITLE,
+    description: DEFAULT_SEO_DESCRIPTION,
+    canonicalPath: '/',
+    ogImage: heroBanner?.image_url || null,
+    jsonLd: homeJsonLd,
+  });
 
   return (
     <div className="space-y-16">

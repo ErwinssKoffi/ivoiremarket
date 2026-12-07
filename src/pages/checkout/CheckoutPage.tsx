@@ -10,12 +10,19 @@ import { apiRequest } from '../../services/api';
 import { useCartStore } from '../../stores/cartStore';
 import type { DeliveryZone, OrderSummary } from '../../types';
 import { formatXOF } from '../../utils/format';
+import { isValidCIPhone } from '../../utils/phone';
 import { Button, EmptyState, Input, PageHeader, Select } from '../../components/ui';
 
-const checkoutSchema = z.object({
+export const checkoutSchema = z.object({
   first_name: z.string().trim().min(2, 'Veuillez saisir votre prénom'),
   last_name: z.string().trim().min(2, 'Veuillez saisir votre nom'),
-  customer_phone: z.string().trim().min(8, 'Numéro de téléphone ivoirien valide requis (ex: 07 00 00 00 00)'),
+  customer_phone: z
+    .string()
+    .trim()
+    .refine(
+      isValidCIPhone,
+      'Numéro ivoirien invalide : 10 chiffres (01, 05, 07, 21, 25, 27) ou +225 requis'
+    ),
   delivery_zone_id: z.string().min(1, 'Veuillez sélectionner votre zone de livraison'),
   delivery_address: z.string().trim().min(4, 'Veuillez indiquer votre adresse ou rue'),
   delivery_landmark: z.string().trim().min(2, 'Veuillez préciser un point de repère connu'),

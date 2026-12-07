@@ -274,19 +274,19 @@ func (h *PublicHandler) SearchProducts(w http.ResponseWriter, r *http.Request) {
 
 func (h *PublicHandler) GetProductBySlug(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
-	var id, catID, catName, catSlug, sku, name, shortDesc, desc string
+	var id, catID, catName, catSlug, sku, name, shortDesc, desc, seoTitle, seoDesc string
 	var salePrice int64
 	var compareAt *int64
 	var avail int
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT p.id, p.category_id, c.name, c.slug, p.sku, p.name, p.short_description, p.description,
-		       p.sale_price_xof, p.compare_at_price_xof,
+		       p.sale_price_xof, p.compare_at_price_xof, p.seo_title, p.seo_description,
 		       GREATEST(COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0), 0)
 		FROM products p
 		JOIN categories c ON c.id = p.category_id
 		LEFT JOIN inventory i ON i.product_id = p.id AND i.variant_id IS NULL
 		WHERE p.slug = $1 AND p.status = 'published' AND p.is_active = TRUE AND p.sale_price_xof > 0
-	`, slug).Scan(&id, &catID, &catName, &catSlug, &sku, &name, &shortDesc, &desc, &salePrice, &compareAt, &avail)
+	`, slug).Scan(&id, &catID, &catName, &catSlug, &sku, &name, &shortDesc, &desc, &salePrice, &compareAt, &seoTitle, &seoDesc, &avail)
 	if err != nil {
 		response.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Produit introuvable")
 		return
@@ -339,6 +339,8 @@ func (h *PublicHandler) GetProductBySlug(w http.ResponseWriter, r *http.Request)
 		"description":          desc,
 		"sale_price_xof":       salePrice,
 		"compare_at_price_xof": compareAt,
+		"seo_title":            seoTitle,
+		"seo_description":      seoDesc,
 		"available_stock":      avail,
 		"images":               images,
 		"variants":             variants,

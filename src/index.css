@@ -22,8 +22,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Bon de préparation imprimable dédié : masqué à l'écran, isolé seul sur page A4 à l'impression */
+.picking-slip-print-root {
+  display: none;
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  /* Lorsqu'un bon de préparation est monté, masquer #root et n'imprimer que le bon */
+  body:has(> .picking-slip-print-root) > #root,
+  body.has-picking-slip > #root {
+    display: none !important;
+  }
+
+  body > .picking-slip-print-root {
+    display: block !important;
+    width: 100% !important;
+    background: #FFFFFF !important;
   }
 }

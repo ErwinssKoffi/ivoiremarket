@@ -7,7 +7,25 @@ BEGIN;
 DO $$
 DECLARE
   missing_rls text;
+  table_count integer;
 BEGIN
+  SELECT COUNT(*)
+  INTO table_count
+  FROM pg_tables
+  WHERE schemaname = 'public'
+    AND tablename IN (
+      'user_profiles', 'user_roles', 'categories', 'products', 'product_images',
+      'product_variants', 'inventory', 'customers', 'delivery_zones', 'orders',
+      'order_items', 'order_status_history', 'payments', 'stock_reservations',
+      'stock_movements', 'suppliers', 'supplier_products', 'purchase_orders',
+      'purchase_order_items', 'promotions', 'banners', 'store_settings',
+      'idempotency_keys', 'audit_logs'
+    );
+
+  IF table_count < 24 THEN
+    RAISE EXCEPTION 'Schéma incomplet : % / 24 tables trouvées', table_count;
+  END IF;
+
   SELECT string_agg(tablename, ', ')
   INTO missing_rls
   FROM pg_tables
@@ -27,7 +45,7 @@ BEGIN
   END IF;
 END $$;
 
--- 2. Vérifier que app_service n'a pas BYPASSRLS ni SUPERUSER
+-- 2. Vérifier que app_service existe et n'a pas BYPASSRLS ni SUPERUSER
 DO $$
 DECLARE
   has_bypass boolean;
@@ -38,98 +56,153 @@ BEGIN
   FROM pg_roles
   WHERE rolname = 'app_service';
 
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Le rôle app_service est introuvable';
+  END IF;
+
   IF has_bypass IS TRUE OR is_super IS TRUE THEN
     RAISE EXCEPTION 'app_service ne doit pas posséder BYPASSRLS ou SUPERUSER';
   END IF;
 END $$;
 
--- 3. Vérifier l'isolation stricte pour le rôle anon
-SET LOCAL ROLE anon;
-
+-- 3. Insérer un enregistrement témoin dans orders/customers/suppliers (annulé au ROLLBACK)
+--    afin de prouver que RLS bloque même lorsque des lignes existent réellement.
 DO $$
 DECLARE
-  cnt integer;
+  v_cust_id uuid := gen_random_uuid();
+  v_order_id uuid := gen_random_uuid();
 BEGIN
-  -- Les tables sensibles doivent refuser la lecture ou retourner 0 ligne
-  BEGIN
-    SELECT COUNT(*) INTO cnt FROM orders;
-    IF cnt > 0 THEN
-      RAISE EXCEPTION 'anon a pu lire orders (% lignes)', cnt;
-    END IF;
-  EXCEPTION WHEN insufficient_privilege THEN
-    -- Comportement attendu si REVOKE est actif
-    NULL;
-  END;
+  INSERT INTO customers (id, full_name, phone_normalized, city, neighborhood)
+  VALUES (v_cust_id, 'Client Audit RLS', '+2250799999999', 'Abidjan', 'Cocody');
 
-  BEGIN
-    SELECT COUNT(*) INTO cnt FROM customers;
-    IF cnt > 0 THEN
-      RAISE EXCEPTION 'anon a pu lire customers';
-    END IF;
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  INSERT INTO orders (
+    id, order_number, customer_id, customer_name, customer_phone,
+    delivery_city, delivery_address, subtotal_xof, total_xof
+  ) VALUES (
+    v_order_id, 'IVM-RLS-AUDIT-001', v_cust_id, 'Client Audit RLS', '+2250799999999',
+    'Abidjan', 'Rue Test Audit', 10000, 11500
+  );
 
-  BEGIN
-    SELECT COUNT(*) INTO cnt FROM payments;
-    IF cnt > 0 THEN
-      RAISE EXCEPTION 'anon a pu lire payments';
-    END IF;
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-
-  BEGIN
-    SELECT COUNT(*) INTO cnt FROM suppliers;
-    IF cnt > 0 THEN
-      RAISE EXCEPTION 'anon a pu lire suppliers';
-    END IF;
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-
-  BEGIN
-    SELECT COUNT(*) INTO cnt FROM audit_logs;
-    IF cnt > 0 THEN
-      RAISE EXCEPTION 'anon a pu lire audit_logs';
-    END IF;
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-
-  -- Aucun produit brouillon ne doit être visible par anon
-  SELECT COUNT(*) INTO cnt FROM products WHERE status <> 'published';
-  IF cnt > 0 THEN
-    RAISE EXCEPTION 'anon a pu lire % produit(s) non publiés', cnt;
-  END IF;
-
-  -- Les colonnes de coût d'achat / coût rendu ne doivent pas être lisibles par anon
-  BEGIN
-    EXECUTE 'SELECT landed_cost_xof FROM products LIMIT 1';
-    RAISE EXCEPTION 'anon a pu sélectionner landed_cost_xof sur products';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-
-  -- Toute mutation directe par anon doit être refusée
-  BEGIN
-    INSERT INTO delivery_zones (id, city, delivery_fee_xof) VALUES (gen_random_uuid(), 'PirateCity', 0);
-    RAISE EXCEPTION 'anon a pu insérer dans delivery_zones';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  INSERT INTO suppliers (company_name, country, platform)
+  VALUES ('Fournisseur Audit RLS', 'Chine', 'Alibaba');
 END $$;
 
-RESET ROLE;
+-- 4. Vérifier l'isolation stricte pour anon ET authenticated
+DO $$
+DECLARE
+  r text;
+  tbl text;
+  col text;
+  cnt integer;
+  sensitive_tables text[] := ARRAY[
+    'orders', 'order_items', 'order_status_history', 'customers', 'payments',
+    'suppliers', 'supplier_products', 'purchase_orders', 'purchase_order_items',
+    'stock_movements', 'stock_reservations', 'inventory',
+    'user_profiles', 'user_roles', 'audit_logs', 'idempotency_keys'
+  ];
+  secret_columns text[] := ARRAY[
+    'purchase_cost_xof', 'landed_cost_xof', 'suggested_sale_price_xof'
+  ];
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    EXECUTE format('SET LOCAL ROLE %I', r);
 
--- 4. Vérifier que les 15 produits initiaux existent et sont bien en brouillon avec stock nul tant que non publiés
+    -- 4a. Tables sensibles : accès refusé ou 0 ligne retournée
+    FOREACH tbl IN ARRAY sensitive_tables LOOP
+      BEGIN
+        EXECUTE format('SELECT COUNT(*) FROM %I', tbl) INTO cnt;
+        IF cnt > 0 THEN
+          RAISE EXCEPTION '% a pu lire % (% ligne(s))', r, tbl, cnt;
+        END IF;
+      EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+      END;
+    END LOOP;
+
+    -- 4b. Aucun produit brouillon / archivé ne doit être visible
+    SELECT COUNT(*) INTO cnt FROM products WHERE status <> 'published';
+    IF cnt > 0 THEN
+      RAISE EXCEPTION '% a pu lire % produit(s) non publiés', r, cnt;
+    END IF;
+
+    -- 4c. Aucune colonne de coût ou prix suggéré ne doit être lisible sur products
+    FOREACH col IN ARRAY secret_columns LOOP
+      BEGIN
+        EXECUTE format('SELECT %I FROM products LIMIT 1', col);
+        RAISE EXCEPTION '% a pu sélectionner products.%', r, col;
+      EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+      END;
+    END LOOP;
+
+    -- 4d. Toute mutation directe doit être refusée
+    BEGIN
+      INSERT INTO delivery_zones (id, city, delivery_fee_xof) VALUES (gen_random_uuid(), 'PirateCity', 0);
+      RAISE EXCEPTION '% a pu insérer dans delivery_zones', r;
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      INSERT INTO categories (id, name, slug) VALUES (gen_random_uuid(), 'PirateCat', 'pirate-cat');
+      RAISE EXCEPTION '% a pu insérer dans categories', r;
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    RESET ROLE;
+  END LOOP;
+END $$;
+
+-- 5. Vérifier que la vue public_catalog_products n'expose aucune colonne de coût
+DO $$
+DECLARE
+  leaked text;
+BEGIN
+  SELECT string_agg(column_name, ', ')
+  INTO leaked
+  FROM information_schema.columns
+  WHERE table_schema = 'public'
+    AND table_name = 'public_catalog_products'
+    AND column_name IN ('purchase_cost_xof', 'landed_cost_xof', 'suggested_sale_price_xof');
+
+  IF leaked IS NOT NULL THEN
+    RAISE EXCEPTION 'Colonnes sensibles exposées dans public_catalog_products : %', leaked;
+  END IF;
+END $$;
+
+-- 6. Vérifier les 15 produits initiaux (brouillons, stock initial 0) et les 3 buckets Storage
 DO $$
 DECLARE
   total_prods integer;
+  total_cats integer;
+  total_zones integer;
+  bucket_count integer;
 BEGIN
   SELECT COUNT(*) INTO total_prods FROM products;
   IF total_prods < 15 THEN
     RAISE EXCEPTION 'Le catalogue initial doit contenir au moins 15 références (trouvé: %)', total_prods;
+  END IF;
+
+  SELECT COUNT(*) INTO total_cats FROM categories;
+  IF total_cats < 5 THEN
+    RAISE EXCEPTION 'Le catalogue initial doit contenir au moins 5 catégories (trouvé: %)', total_cats;
+  END IF;
+
+  SELECT COUNT(*) INTO total_zones FROM delivery_zones;
+  IF total_zones < 20 THEN
+    RAISE EXCEPTION 'Au moins 20 zones de livraison CI attendues (trouvé: %)', total_zones;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables WHERE table_schema = 'storage' AND table_name = 'buckets'
+  ) THEN
+    SELECT COUNT(*) INTO bucket_count
+    FROM storage.buckets
+    WHERE id IN ('product-images', 'category-images', 'banner-images');
+    IF bucket_count <> 3 THEN
+      RAISE EXCEPTION 'Les 3 buckets Supabase Storage requis sont incomplets (trouvé: % / 3)', bucket_count;
+    END IF;
   END IF;
 END $$;
 
