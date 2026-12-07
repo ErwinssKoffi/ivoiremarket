@@ -1,8 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { Heart, Menu, Search, ShoppingBag, X } from 'lucide-react';
+import { Heart, LogOut, Menu, Search, ShoppingBag, User, UserCheck, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { useCartStore } from '../../stores/cartStore';
+import { useCustomerAuthStore } from '../../stores/customerAuthStore';
+import { apiRequest } from '../../services/api';
+import type { CustomerAccount } from '../../types';
 import { CartDrawer } from '../cart/CartDrawer';
 import { EASE_EDITORIAL, ScrollProgressBar } from '../motion/MotionPrimitives';
 
@@ -12,7 +16,41 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
   const { items, favorites, setDrawerOpen } = useCartStore();
+  const { customer, hydrated, setSession, clearSession, setHydrated } = useCustomerAuthStore();
   const cartCount = items.reduce((s, i) => s + i.quantity, 0);
+
+  // Hydratation silencieuse de la session client via cookie HttpOnly
+  useEffect(() => {
+    if (hydrated) return;
+    let active = true;
+    apiRequest<CustomerAccount>('/auth/me')
+      .then((account) => {
+        if (active && account && account.id) {
+          setSession(useCustomerAuthStore.getState().token, account);
+        } else if (active) {
+          setHydrated(true);
+        }
+      })
+      .catch(() => {
+        if (active) setHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [hydrated, setSession, setHydrated]);
+
+  const handleCustomerLogout = async () => {
+    try {
+      await apiRequest('/auth/logout', { method: 'POST', customerAuth: true });
+    } catch {
+      // Ignore erreur réseau
+    } finally {
+      clearSession();
+      setMobileMenuOpen(false);
+      toast.success('Vous êtes déconnecté.');
+      navigate('/');
+    }
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +120,25 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
                   </span>
                 )}
               </Link>
+              {customer ? (
+                <Link
+                  to="/mon-compte"
+                  aria-label="Mon compte client"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F172A] bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                  <span className="max-w-[96px] truncate">{customer.first_name}</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/connexion"
+                  aria-label="Connexion client"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:text-[#0F172A] hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span>Connexion</span>
+                </Link>
+              )}
               <motion.button
                 type="button"
                 whileHover={{ y: -1, scale: 1.03 }}
@@ -162,6 +219,45 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
                   <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700">
                     Contact
                   </Link>
+                  <div className="pt-3 mt-2 border-t border-slate-100 space-y-2">
+                    {customer ? (
+                      <>
+                        <Link
+                          to="/mon-compte"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex items-center gap-2 py-2 text-[#0F172A] font-semibold"
+                        >
+                          <UserCheck className="w-4 h-4 text-emerald-700" />
+                          <span>Mon compte ({customer.first_name})</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={handleCustomerLogout}
+                          className="flex items-center gap-2 py-2 text-slate-600 hover:text-red-600 cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          <span>Se déconnecter</span>
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex gap-2 pt-1">
+                        <Link
+                          to="/connexion"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex-1 text-center py-2.5 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-[#0F172A]"
+                        >
+                          Se connecter
+                        </Link>
+                        <Link
+                          to="/inscription"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex-1 text-center py-2.5 px-3 rounded-lg bg-amber-600 text-xs font-semibold text-white"
+                        >
+                          Créer un compte
+                        </Link>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </motion.nav>
             )}
@@ -185,6 +281,14 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
                 <li><Link to="/categories" className="hover:text-white transition-colors">Toutes les catégories</Link></li>
                 <li><Link to="/favoris" className="hover:text-white transition-colors">Mes favoris</Link></li>
                 <li><Link to="/suivi-commande" className="hover:text-white transition-colors">Suivre ma commande</Link></li>
+                {customer ? (
+                  <li><Link to="/mon-compte" className="hover:text-white transition-colors">Mon compte</Link></li>
+                ) : (
+                  <>
+                    <li><Link to="/connexion" className="hover:text-white transition-colors">Connexion client</Link></li>
+                    <li><Link to="/inscription" className="hover:text-white transition-colors">Créer un compte</Link></li>
+                  </>
+                )}
               </ul>
             </div>
             <div>

@@ -3,7 +3,7 @@
 
 BEGIN;
 
--- 1. Vérifier que RLS est activé sur les 24 tables critiques
+-- 1. Vérifier que RLS est activé sur les 25 tables critiques
 DO $$
 DECLARE
   missing_rls text;
@@ -15,15 +15,15 @@ BEGIN
   WHERE schemaname = 'public'
     AND tablename IN (
       'user_profiles', 'user_roles', 'categories', 'products', 'product_images',
-      'product_variants', 'inventory', 'customers', 'delivery_zones', 'orders',
+      'product_variants', 'inventory', 'customers', 'customer_accounts', 'delivery_zones', 'orders',
       'order_items', 'order_status_history', 'payments', 'stock_reservations',
       'stock_movements', 'suppliers', 'supplier_products', 'purchase_orders',
       'purchase_order_items', 'promotions', 'banners', 'store_settings',
       'idempotency_keys', 'audit_logs'
     );
 
-  IF table_count < 24 THEN
-    RAISE EXCEPTION 'Schéma incomplet : % / 24 tables trouvées', table_count;
+  IF table_count < 25 THEN
+    RAISE EXCEPTION 'Schéma incomplet : % / 25 tables trouvées', table_count;
   END IF;
 
   SELECT string_agg(tablename, ', ')
@@ -32,7 +32,7 @@ BEGIN
   WHERE schemaname = 'public'
     AND tablename IN (
       'user_profiles', 'user_roles', 'categories', 'products', 'product_images',
-      'product_variants', 'inventory', 'customers', 'delivery_zones', 'orders',
+      'product_variants', 'inventory', 'customers', 'customer_accounts', 'delivery_zones', 'orders',
       'order_items', 'order_status_history', 'payments', 'stock_reservations',
       'stock_movements', 'suppliers', 'supplier_products', 'purchase_orders',
       'purchase_order_items', 'promotions', 'banners', 'store_settings',
@@ -75,6 +75,12 @@ BEGIN
   INSERT INTO customers (id, full_name, phone_normalized, city, neighborhood)
   VALUES (v_cust_id, 'Client Audit RLS', '+2250799999999', 'Abidjan', 'Cocody');
 
+  INSERT INTO customer_accounts (
+    customer_id, first_name, last_name, email, phone_normalized, password_hash
+  ) VALUES (
+    v_cust_id, 'Client', 'Audit RLS', 'rls-audit@ivoiremarche.ci', '+2250799999999', 'salt:dummyhash'
+  );
+
   INSERT INTO orders (
     id, order_number, customer_id, customer_name, customer_phone,
     delivery_city, delivery_address, subtotal_xof, total_xof
@@ -85,6 +91,15 @@ BEGIN
 
   INSERT INTO suppliers (company_name, country, platform)
   VALUES ('Fournisseur Audit RLS', 'Chine', 'Alibaba');
+
+  -- Produit témoin en brouillon (annulé par le ROLLBACK final) pour prouver que 4b masque bien les non-publiés
+  INSERT INTO products (
+    category_id, sku, slug, name, short_description, sale_price_xof, status, is_active
+  )
+  SELECT id, 'IVM-RLS-DRAFT-999', 'rls-audit-draft-witness', 'Produit Témoin Brouillon RLS',
+         'Ne doit jamais être visible par anon/authenticated.', 10000, 'draft', TRUE
+  FROM categories
+  LIMIT 1;
 END $$;
 
 -- 4. Vérifier l'isolation stricte pour anon ET authenticated
@@ -95,7 +110,7 @@ DECLARE
   col text;
   cnt integer;
   sensitive_tables text[] := ARRAY[
-    'orders', 'order_items', 'order_status_history', 'customers', 'payments',
+    'orders', 'order_items', 'order_status_history', 'customers', 'customer_accounts', 'payments',
     'suppliers', 'supplier_products', 'purchase_orders', 'purchase_order_items',
     'stock_movements', 'stock_reservations', 'inventory',
     'user_profiles', 'user_roles', 'audit_logs', 'idempotency_keys'
@@ -171,7 +186,7 @@ BEGIN
   END IF;
 END $$;
 
--- 6. Vérifier les 15 produits initiaux (brouillons, stock initial 0) et les 3 buckets Storage
+-- 6. Vérifier les 30 produits initiaux (6 par catégorie) et les 3 buckets Storage
 DO $$
 DECLARE
   total_prods integer;
@@ -179,9 +194,9 @@ DECLARE
   total_zones integer;
   bucket_count integer;
 BEGIN
-  SELECT COUNT(*) INTO total_prods FROM products;
-  IF total_prods < 15 THEN
-    RAISE EXCEPTION 'Le catalogue initial doit contenir au moins 15 références (trouvé: %)', total_prods;
+  SELECT COUNT(*) INTO total_prods FROM products WHERE sku <> 'IVM-RLS-DRAFT-999';
+  IF total_prods < 30 THEN
+    RAISE EXCEPTION 'Le catalogue initial doit contenir au moins 30 références (trouvé: %)', total_prods;
   END IF;
 
   SELECT COUNT(*) INTO total_cats FROM categories;

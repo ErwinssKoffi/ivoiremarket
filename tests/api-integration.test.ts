@@ -28,8 +28,8 @@ async function startTestServer() {
   });
 }
 
-test('E2E business invariants: 15 draft zero-stock products, security, COD order, stock reservation, and separate cash collection', async () => {
-  db.exec('DELETE FROM order_items; DELETE FROM orders; DELETE FROM payments; DELETE FROM purchase_order_items; DELETE FROM purchase_orders; DELETE FROM suppliers; DELETE FROM stock_movements; DELETE FROM stock_reservations; DELETE FROM idempotency_keys; DELETE FROM user_roles; DELETE FROM user_profiles;');
+test('E2E business invariants: 30 catalog products (draft reset), security, COD order, stock reservation, and separate cash collection', async () => {
+  db.exec('DELETE FROM promotions; DELETE FROM order_items; DELETE FROM orders; DELETE FROM payments; DELETE FROM purchase_order_items; DELETE FROM purchase_orders; DELETE FROM suppliers; DELETE FROM stock_movements; DELETE FROM stock_reservations; DELETE FROM idempotency_keys; DELETE FROM customer_accounts; DELETE FROM customers; DELETE FROM user_roles; DELETE FROM user_profiles;');
   db.exec("UPDATE products SET status = 'draft', sale_price_xof = 0, purchase_cost_xof = 0, landed_cost_xof = 0; UPDATE inventory SET quantity_on_hand = 0, quantity_reserved = 0;");
 
   const srv = await startTestServer();
@@ -65,11 +65,11 @@ test('E2E business invariants: 15 draft zero-stock products, security, COD order
     });
     assert.equal(secondBoot.status, 403);
 
-    // 4. Verify 15 draft products with 0 stock exist in admin
+    // 4. Verify 30 products (6 per category) reset to draft with 0 stock exist in admin
     const adminProds = await fetch(`${srv.url}/admin/products`, {
       headers: { Authorization: `Bearer ${token}` },
     }).then((r) => r.json());
-    assert.equal(adminProds.data.length, 15);
+    assert.equal(adminProds.data.length, 30);
     for (const p of adminProds.data) {
       assert.equal(p.status, 'draft');
       assert.equal(p.quantity_on_hand, 0);
@@ -132,7 +132,7 @@ test('E2E business invariants: 15 draft zero-stock products, security, COD order
     assert.equal('landed_cost_xof' in pubAfter.data.items[0], false);
     assert.equal('purchase_cost_xof' in pubAfter.data.items[0], false);
 
-    // 7. Create COD order with Idempotency-Key
+    // 7. Customer auth MUST be enforced before validating a COD order
     const idemKey = crypto.randomUUID();
     const orderPayload = {
       first_name: 'Aya',
@@ -144,9 +144,75 @@ test('E2E business invariants: 15 draft zero-stock products, security, COD order
       items: [{ product_id: target.id, quantity: 2 }],
     };
 
-    const ord1 = await fetch(`${srv.url}/orders`, {
+    // Unauthenticated POST /orders -> 401 CUSTOMER_AUTH_REQUIRED
+    const unauthedOrd = await fetch(`${srv.url}/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+      body: JSON.stringify(orderPayload),
+    });
+    assert.equal(unauthedOrd.status, 401);
+    const unauthedBody = await unauthedOrd.json();
+    assert.equal(unauthedBody.code, 'CUSTOMER_AUTH_REQUIRED');
+
+    // Admin token cannot be used as customer token (strict isolation)
+    const adminAsCustomer = await fetch(`${srv.url}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'Idempotency-Key': idemKey,
+      },
+      body: JSON.stringify(orderPayload),
+    });
+    assert.equal(adminAsCustomer.status, 401);
+
+    // Register customer account
+    const regRes = await fetch(`${srv.url}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        first_name: 'Aya',
+        last_name: 'Kouakou',
+        email: 'aya.kouakou@exemple.ci',
+        phone: '07 01 02 03 04',
+        password: 'MonPassword2026',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regBody = await regRes.json();
+    assert.equal(regBody.success, true);
+    assert.equal(regBody.data.customer.phone, '+2250701020304');
+    assert.equal('password_hash' in regBody.data.customer, false);
+    const customerToken: string = regBody.data.token;
+
+    // Customer token MUST be rejected by admin endpoints
+    const custAsAdmin = await fetch(`${srv.url}/admin/products`, {
+      headers: { Authorization: `Bearer ${customerToken}` },
+    });
+    assert.equal(custAsAdmin.status, 401);
+
+    // Duplicate email rejected with 409
+    const dupReg = await fetch(`${srv.url}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        first_name: 'Aya',
+        last_name: 'Autre',
+        email: 'aya.kouakou@exemple.ci',
+        phone: '05 01 02 03 04',
+        password: 'MonPassword2026',
+      }),
+    });
+    assert.equal(dupReg.status, 409);
+
+    // Authenticated customer creates COD order with Idempotency-Key
+    const ord1 = await fetch(`${srv.url}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${customerToken}`,
+        'Idempotency-Key': idemKey,
+      },
       body: JSON.stringify(orderPayload),
     }).then((r) => r.json());
     assert.equal(ord1.success, true);
@@ -157,10 +223,38 @@ test('E2E business invariants: 15 draft zero-stock products, security, COD order
     // Replay same Idempotency-Key -> same order number, no duplicate
     const ord2 = await fetch(`${srv.url}/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${customerToken}`,
+        'Idempotency-Key': idemKey,
+      },
       body: JSON.stringify(orderPayload),
     }).then((r) => r.json());
     assert.equal(ord2.data.order_number, ord1.data.order_number);
+
+    // Customer can view their own order history
+    const myOrders = await fetch(`${srv.url}/auth/orders`, {
+      headers: { Authorization: `Bearer ${customerToken}` },
+    }).then((r) => r.json());
+    assert.equal(myOrders.success, true);
+    assert.equal(myOrders.data.length, 1);
+    assert.equal(myOrders.data[0].order_number, ord1.data.order_number);
+
+    // Login by CI phone works & logout revokes previous token
+    const phoneLogin = await fetch(`${srv.url}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: '07 01 02 03 04', password: 'MonPassword2026' }),
+    }).then((r) => r.json());
+    assert.equal(phoneLogin.success, true);
+    await fetch(`${srv.url}/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${phoneLogin.data.token}` },
+    });
+    const afterLogout = await fetch(`${srv.url}/auth/me`, {
+      headers: { Authorization: `Bearer ${phoneLogin.data.token}` },
+    });
+    assert.equal(afterLogout.status, 401);
 
     // 8. Confirm & reserve stock, deliver -> STILL UNPAID until collect-payment!
     const orderId = ord1.data.id;

@@ -58,8 +58,11 @@ export function OrderConfirmationPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Link to="/mon-compte">
+            <Button variant="primary">Voir mes commandes</Button>
+          </Link>
           <Link to="/suivi-commande">
-            <Button variant="primary">Suivre ma commande</Button>
+            <Button variant="secondary">Suivre ma commande</Button>
           </Link>
           <a
             href={`https://wa.me/2250700000000?text=${encodeURIComponent(`Bonjour IvoireMarché, je souhaite suivre ma commande ${orderNumber}`)}`}

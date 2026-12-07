@@ -33,7 +33,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "Idempotency-Key"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "Idempotency-Key", "X-Requested-With"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
@@ -77,6 +77,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 	ordersSvc := orders.NewService(pool)
 	purchasesSvc := purchases.NewService(pool)
 	pub := handlers.NewPublicHandler(pool, ordersSvc)
+	custAuth := handlers.NewCustomerAuthHandler(pool, cfg.CustomerSessionSecret, cfg.AppEnv == "production")
 	storageClient := storage.NewClient(cfg.SupabaseURL, cfg.SupabaseServiceRoleKey, cfg.SupabaseStorageBucket)
 	authAdminClient := users.NewClient(cfg.SupabaseURL, cfg.SupabaseServiceRoleKey)
 	adm := handlers.NewAdminHandler(pool, ordersSvc, purchasesSvc, storageClient, authAdminClient)
@@ -96,7 +97,17 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 		v1.Get("/search", pub.SearchProducts)
 		v1.Get("/delivery/zones", pub.ListDeliveryZones)
 
-		v1.With(middleware.RateLimit(20, time.Minute)).Post("/orders", pub.CreateOrder)
+		// Authentification client dédiée (isolée de l'admin)
+		v1.Route("/auth", func(cr chi.Router) {
+			cr.With(middleware.RateLimit(12, 10*time.Minute)).Post("/register", custAuth.Register)
+			cr.With(middleware.RateLimit(15, 5*time.Minute)).Post("/login", custAuth.Login)
+			cr.Post("/logout", custAuth.Logout)
+			cr.With(custAuth.RequireCustomerAuth).Get("/me", custAuth.Me)
+			cr.With(custAuth.RequireCustomerAuth).Patch("/me", custAuth.UpdateMe)
+			cr.With(custAuth.RequireCustomerAuth).Get("/orders", custAuth.ListOrders)
+		})
+
+		v1.With(custAuth.RequireCustomerAuth, middleware.RateLimit(20, time.Minute)).Post("/orders", pub.CreateOrder)
 		v1.With(middleware.RateLimit(12, time.Minute)).Get("/orders/track", pub.TrackOrder)
 
 		v1.Route("/admin", func(ar chi.Router) {

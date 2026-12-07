@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { INITIAL_PRODUCTS, resolveProductImageUrl } from './catalogSeed.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 if (!fs.existsSync(DATA_DIR)) {
@@ -31,12 +32,20 @@ export function runInTransaction<T>(fn: () => T): T {
   }
 }
 
+const CI_VALID_PREFIXES = new Set(['01', '05', '07', '21', '25', '27']);
+
 export function normalizePhone(phone: string): string {
   const digits = phone.replace(/[^\d+]/g, '');
   if (digits.startsWith('00225')) return '+225' + digits.slice(5);
   if (digits.startsWith('225') && digits.length >= 11) return '+' + digits;
   if (/^\d{10}$/.test(digits)) return '+225' + digits;
   return digits;
+}
+
+export function isValidCIPhone(phone: string): boolean {
+  const normalized = normalizePhone(phone);
+  if (!/^\+225\d{10}$/.test(normalized)) return false;
+  return CI_VALID_PREFIXES.has(normalized.slice(4, 6));
 }
 
 export function initDatabase() {
@@ -136,6 +145,26 @@ export function initDatabase() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS customer_accounts (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT UNIQUE NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      phone_normalized TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      default_zone_id TEXT REFERENCES delivery_zones(id) ON DELETE SET NULL,
+      default_address TEXT NOT NULL DEFAULT '',
+      default_landmark TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_login_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_customer_accounts_email ON customer_accounts(email);
+    CREATE INDEX IF NOT EXISTS idx_customer_accounts_phone ON customer_accounts(phone_normalized);
 
     CREATE TABLE IF NOT EXISTS delivery_zones (
       id TEXT PRIMARY KEY,
@@ -410,58 +439,53 @@ function seedInitialData() {
       insertCat.run(id, c.name, c.slug, c.description, c.image_url, c.order);
     }
 
-    // 15 produits initiaux en statut 'draft' avec stock initial = 0 (exigence métier #1)
-    const products = [
-      ['maison-et-cuisine', 'IVM-MC-001', 'hachoir-manuel-multifonction', 'Hachoir manuel multifonction', 'Hachoir rapide à lames acier inoxydable pour légumes, épices et préparations.', 12000],
-      ['maison-et-cuisine', 'IVM-MC-002', 'organisateur-evier', "Organisateur d'évier", 'Support drainant inox et bambou pour éponge, brosse et liquide vaisselle.', 10000],
-      ['maison-et-cuisine', 'IVM-MC-003', 'distributeur-huile', "Distributeur d'huile", 'Flacon en verre borosilicate avec bec verseur doseur anti-goutte.', 10000],
-      ['telephonie-et-creation-de-contenu', 'IVM-TC-004', 'trepied-bluetooth', 'Trépied Bluetooth', 'Trépied extensible stable avec télécommande Bluetooth amovible pour smartphone.', 12000],
-      ['telephonie-et-creation-de-contenu', 'IVM-TC-005', 'mini-ring-light', 'Mini ring light', 'Anneau lumineux LED réglable 3 températures pour vidéos, appels et maquillage.', 15000],
-      ['telephonie-et-creation-de-contenu', 'IVM-TC-006', 'support-telephone-automobile', 'Support téléphone automobile', "Fixation magnétique renforcée pour tableau de bord ou grille d'aération.", 7500],
-      ['eclairage-et-confort', 'IVM-EC-007', 'lampe-led-rechargeable', 'Lampe LED rechargeable', 'Lampe de bureau sans fil à autonomie longue durée et intensité tactile.', 15000],
-      ['eclairage-et-confort', 'IVM-EC-008', 'lampe-solaire-avec-detecteur', 'Lampe solaire avec détecteur', 'Projecteur mural solaire étanche IP65 avec capteur de mouvement.', 19000],
-      ['eclairage-et-confort', 'IVM-EC-009', 'mini-ventilateur-rechargeable', 'Mini ventilateur rechargeable', 'Ventilateur de table silencieux rechargeable USB-C, 4 vitesses.', 15000],
-      ['beaute-et-accessoires', 'IVM-BA-010', 'rasoir-anti-bouloches-electrique', 'Rasoir anti-bouloches électrique', 'Appareil rechargeable USB pour rénover pulls, vestes et tissus délicats.', 11000],
-      ['beaute-et-accessoires', 'IVM-BA-011', 'organisateur-de-maquillage', 'Organisateur de maquillage', 'Coffret compartimenté transparent pour pinceaux, flacons et soins.', 15000],
-      ['beaute-et-accessoires', 'IVM-BA-012', 'sac-a-main-feminin', 'Sac à main féminin', 'Sac structuré finition grainée avec bandoulière amovible et fermoir doré.', 22000],
-      ['automobile-et-loisirs', 'IVM-AL-013', 'kit-de-nettoyage-automobile', 'Kit de nettoyage automobile', 'Brosses de detailing haute densité et microfibres pour habitacle et jantes.', 13000],
-      ['automobile-et-loisirs', 'IVM-AL-014', 'mini-enceinte-bluetooth', 'Mini enceinte Bluetooth', "Enceinte portable résistante à l'eau avec mousqueton et basses profondes.", 19000],
-      ['automobile-et-loisirs', 'IVM-AL-015', 'ecouteurs-bluetooth', 'Écouteurs Bluetooth', 'Écouteurs sans fil intra-auriculaires avec boîtier de charge compact.', 13000],
-    ] as const;
-
-    const catImgMap: Record<string, string> = {};
-    for (const c of categories) catImgMap[c.slug] = c.image_url;
-
+    // 30 produits (6 par catégorie × 5 catégories) avec descriptions, prix FCFA, stock initial et 10 promotions actives
     const insertProd = db.prepare(`
       INSERT INTO products (
         id, category_id, sku, slug, name, short_description, description,
         sale_price_xof, suggested_sale_price_xof, purchase_cost_xof, landed_cost_xof,
-        status, is_featured, is_active, seo_title, seo_description
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 'draft', 0, 1, ?, ?)
+        compare_at_price_xof, status, is_featured, is_active, seo_title, seo_description
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'published', ?, 1, ?, ?)
     `);
     const insertImg = db.prepare(
       'INSERT INTO product_images (id, product_id, image_url, alt_text, display_order) VALUES (?, ?, ?, ?, 0)'
     );
     const insertInv = db.prepare(
-      'INSERT INTO inventory (id, product_id, quantity_on_hand, quantity_reserved, low_stock_threshold) VALUES (?, ?, 0, 0, 5)'
+      'INSERT INTO inventory (id, product_id, quantity_on_hand, quantity_reserved, low_stock_threshold) VALUES (?, ?, ?, 0, 5)'
     );
+    const insertPromo = db.prepare(`
+      INSERT INTO promotions (id, name, product_id, discount_type, discount_value, start_date, end_date, is_active)
+      VALUES (?, ?, ?, 'fixed_xof', ?, datetime('now', '-1 day'), datetime('now', '+120 days'), 1)
+    `);
 
-    for (const [catSlug, sku, slug, name, shortDesc, suggestedPrice] of products) {
+    for (const item of INITIAL_PRODUCTS) {
       const pid = crypto.randomUUID();
       insertProd.run(
         pid,
-        catIds[catSlug],
-        sku,
-        slug,
-        name,
-        shortDesc,
-        `${shortDesc} Produit vérifié avant mise en vente avec paiement à la livraison partout en Côte d'Ivoire.`,
-        suggestedPrice,
-        `${name} — IvoireMarché Côte d'Ivoire`,
-        shortDesc
+        catIds[item.categorySlug],
+        item.sku,
+        item.slug,
+        item.name,
+        item.shortDescription,
+        item.description,
+        item.salePriceXof,
+        item.suggestedSalePriceXof,
+        item.purchaseCostXof,
+        item.landedCostXof,
+        item.isFeatured ? 1 : 0,
+        item.seoTitle,
+        item.seoDescription
       );
-      insertImg.run(crypto.randomUUID(), pid, catImgMap[catSlug], name);
-      insertInv.run(crypto.randomUUID(), pid);
+      insertImg.run(
+        crypto.randomUUID(),
+        pid,
+        resolveProductImageUrl(item.imageSlug, item.categorySlug),
+        item.name
+      );
+      insertInv.run(crypto.randomUUID(), pid, item.initialStock);
+      if (item.promo) {
+        insertPromo.run(crypto.randomUUID(), item.promo.name, pid, item.promo.discountXof);
+      }
     }
   }
 

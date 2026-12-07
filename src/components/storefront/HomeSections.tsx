@@ -37,9 +37,9 @@ const HOW_IT_WORKS_STEPS = [
     icon: ShoppingCart,
     accent: 'bg-[#0F172A] text-white',
     ring: 'group-hover:border-[#0F172A]/30',
-    title: 'Commandez sans créer de compte',
+    title: 'Connectez-vous et commandez',
     description:
-      'Ajoutez vos articles au panier et indiquez simplement votre nom, numéro ivoirien (10 chiffres), commune et point de repère.',
+      'Ajoutez vos articles au panier, authentifiez-vous en quelques secondes puis confirmez votre commune et point de repère.',
     durationTag: '~ 1 minute',
   },
   {

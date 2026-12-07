@@ -140,7 +140,7 @@ describe('HomePage — Sections COD, carrousels & simulateur de livraison', () =
 
     // 1. Comment ça marche (4 étapes)
     expect(screen.getByText(/Comment ça marche/i)).toBeInTheDocument();
-    expect(screen.getByText('Commandez sans créer de compte')).toBeInTheDocument();
+    expect(screen.getByText('Connectez-vous et commandez')).toBeInTheDocument();
     expect(screen.getByText('Confirmation par appel')).toBeInTheDocument();
     expect(screen.getByText('Vérifiez le colis devant le livreur')).toBeInTheDocument();
     expect(screen.getByText('Payez en FCFA à la réception')).toBeInTheDocument();

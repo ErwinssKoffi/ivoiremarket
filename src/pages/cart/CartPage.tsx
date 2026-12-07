@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Minus, Plus, Trash2 } from 'lucide-react';
 import { useCartStore } from '../../stores/cartStore';
+import { useCustomerAuthStore } from '../../stores/customerAuthStore';
 import { formatXOF } from '../../utils/format';
 import { Button, EmptyState, PageHeader } from '../../components/ui';
 import { DeliveryEstimator } from '../../components/storefront/DeliveryEstimator';
@@ -9,6 +10,7 @@ import { EASE_EDITORIAL } from '../../components/motion/MotionPrimitives';
 
 export function CartPage() {
   const { items, updateQuantity, removeItem } = useCartStore();
+  const customer = useCustomerAuthStore((s) => s.customer);
   const subtotal = items.reduce((sum, i) => sum + i.indicativePriceXof * i.quantity, 0);
 
   return (
@@ -21,7 +23,7 @@ export function CartPage() {
       {items.length === 0 ? (
         <EmptyState
           title="Votre panier est vide"
-          description="Ajoutez des articles depuis le catalogue pour passer commande sans création de compte."
+          description="Ajoutez des articles depuis le catalogue puis connectez-vous pour valider votre commande."
           action={
             <Link to="/boutique">
               <Button>Parcourir la boutique</Button>
@@ -101,6 +103,7 @@ export function CartPage() {
 
             <div className="pt-2 border-t border-slate-200 text-xs text-slate-500">
               Le total définitif est vérifié et validé par notre serveur au moment de la confirmation. Paiement en espèces à la livraison uniquement.
+              {!customer && ' Une connexion ou inscription rapide vous sera demandée avant validation.'}
             </div>
             <Link to="/commande" className="block">
               <Button variant="accent" size="lg" className="w-full">

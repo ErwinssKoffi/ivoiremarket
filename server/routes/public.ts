@@ -2,9 +2,12 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, normalizePhone, runInTransaction } from '../db.ts';
-import { type AuthedRequest, rateLimit } from '../auth.ts';
+import { type AuthedRequest, rateLimit, requireCustomerAuth } from '../auth.ts';
+import { customerAuthRouter } from './customerAuth.ts';
 
 export const publicRouter = Router();
+
+publicRouter.use('/auth', customerAuthRouter);
 
 function getActivePromoPrice(productId: string, basePrice: number, compareAt: number | null) {
   const promo = db
@@ -307,7 +310,8 @@ const createOrderSchema = z.object({
     .min(1, 'Votre panier est vide'),
 });
 
-publicRouter.post('/orders', rateLimit('create_order', 20, 60_000), (req: AuthedRequest, res) => {
+publicRouter.post('/orders', requireCustomerAuth, rateLimit('create_order', 20, 60_000), (req: AuthedRequest, res) => {
+  const authedCustomer = req.customer!;
   const parsed = createOrderSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -323,7 +327,7 @@ publicRouter.post('/orders', rateLimit('create_order', 20, 60_000), (req: Authed
   const phoneNormalized = normalizePhone(input.customer_phone);
   const fullName = `${input.first_name} ${input.last_name}`.trim();
   const idempotencyKey = (req.headers['idempotency-key'] as string | undefined)?.trim() || '';
-  const reqHash = crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  const reqHash = crypto.createHash('sha256').update(`${authedCustomer.id}:${JSON.stringify(input)}`).digest('hex');
 
   try {
     const created = runInTransaction(() => {
@@ -337,8 +341,8 @@ publicRouter.post('/orders', rateLimit('create_order', 20, 60_000), (req: Authed
             throw Object.assign(new Error("Conflit de clé d'idempotence"), { status: 409, code: 'IDEMPOTENCY_CONFLICT' });
           }
           const existingOrder = db
-            .prepare(`SELECT id, order_number, subtotal_xof, delivery_fee_xof, total_xof, status, payment_method, payment_status FROM orders WHERE order_number = ?`)
-            .get(existingKey.response_reference);
+            .prepare(`SELECT id, order_number, subtotal_xof, delivery_fee_xof, total_xof, status, payment_method, payment_status FROM orders WHERE order_number = ? AND customer_id = ?`)
+            .get(existingKey.response_reference, authedCustomer.customer_id);
           if (existingOrder) {
             return { order: existingOrder, reused: true };
           }
@@ -354,29 +358,21 @@ publicRouter.post('/orders', rateLimit('create_order', 20, 60_000), (req: Authed
         throw Object.assign(new Error('Zone de livraison invalide ou inactive'), { status: 400, code: 'INVALID_ZONE' });
       }
 
-      const existingCustomer = db
-        .prepare(`SELECT id FROM customers WHERE phone_normalized = ?`)
-        .get(phoneNormalized) as { id: string } | undefined;
-
-      let customerId: string;
-      if (existingCustomer) {
-        customerId = existingCustomer.id;
-        db.prepare(`UPDATE customers SET full_name = ?, city = ?, neighborhood = ?, updated_at = datetime('now') WHERE id = ?`).run(
-          fullName,
-          zone.city,
-          zone.neighborhood,
-          customerId
-        );
-      } else {
-        customerId = crypto.randomUUID();
-        db.prepare(`INSERT INTO customers (id, full_name, phone_normalized, city, neighborhood) VALUES (?, ?, ?, ?, ?)`).run(
-          customerId,
-          fullName,
-          phoneNormalized,
-          zone.city,
-          zone.neighborhood
-        );
-      }
+      // Rattachement strict de la commande au compte client authentifié
+      const customerId = authedCustomer.customer_id;
+      db.prepare(`UPDATE customers SET city = ?, neighborhood = ?, updated_at = datetime('now') WHERE id = ?`).run(
+        zone.city,
+        zone.neighborhood,
+        customerId
+      );
+      db.prepare(
+        `UPDATE customer_accounts
+         SET default_zone_id = COALESCE(default_zone_id, ?),
+             default_address = CASE WHEN default_address = '' THEN ? ELSE default_address END,
+             default_landmark = CASE WHEN default_landmark = '' THEN ? ELSE default_landmark END,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(zone.id, input.delivery_address, input.delivery_landmark, authedCustomer.id);
 
       let subtotal = 0;
       const lineItems: Array<{

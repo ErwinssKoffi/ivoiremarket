@@ -442,6 +442,15 @@ func (h *PublicHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if cust, ok := CustomerFromContext(r.Context()); ok {
+		custID := cust.CustomerID
+		accID := cust.ID
+		in.AuthenticatedCustomerID = &custID
+		in.AuthenticatedAccountID = &accID
+		if idemKey != "" {
+			idemKey = cust.ID.String() + ":" + idemKey
+		}
+	}
 	res, err := h.orders.CreateOrder(r.Context(), idemKey, in)
 	if err != nil {
 		switch {

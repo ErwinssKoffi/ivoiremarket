@@ -29,6 +29,10 @@ async function startServer() {
 }
 
 test('Security, RBAC, price-tampering protection, concurrent reservation oversell prevention & Admin CRUD', async () => {
+  // Remise à zéro déterministe du stock et des promos pour tester la concurrence exacte (stock = 3)
+  db.exec('DELETE FROM promotions;');
+  db.exec("UPDATE products SET status = 'draft', sale_price_xof = 0, compare_at_price_xof = NULL; UPDATE inventory SET quantity_on_hand = 0, quantity_reserved = 0;");
+
   const srv = await startServer();
   try {
     // 1. Bootstrap owner
@@ -124,14 +128,59 @@ test('Security, RBAC, price-tampering protection, concurrent reservation oversel
     }).then((r) => r.json());
     assert.equal(detail.data.variants.length, 1);
 
-    // 5. Price-tampering test: client tries to inject unit_price_xof = 1 & total_xof = 1
+    // 5. Price-tampering & customer auth isolation test
     const zones = await fetch(`${srv.url}/delivery/zones`).then((r) => r.json());
     const zone = zones.data[0];
 
-    const createOrder = async (phone: string) =>
+    const registerCustomer = async (email: string, phone: string) => {
+      const r = await fetch(`${srv.url}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          first_name: 'Client',
+          last_name: 'Test',
+          email,
+          phone,
+          password: 'ClientPass2026',
+        }),
+      }).then((res) => res.json());
+      assert.equal(r.success, true);
+      return r.data.token as string;
+    };
+
+    const custToken1 = await registerCustomer('client1@exemple.ci', '0700000001');
+    const custToken2 = await registerCustomer('client2@exemple.ci', '0700000002');
+
+    // Customer token cannot access admin endpoints
+    const custDeniedAdmin = await fetch(`${srv.url}/admin/orders`, {
+      headers: { Authorization: `Bearer ${custToken1}` },
+    });
+    assert.equal(custDeniedAdmin.status, 401);
+
+    // Unauthenticated checkout refused with 401
+    const unauthedCheckout = await fetch(`${srv.url}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        first_name: 'Client',
+        last_name: 'Anonyme',
+        customer_phone: '0700000009',
+        delivery_zone_id: zone.id,
+        delivery_address: 'Cocody',
+        delivery_landmark: 'Carrefour Prière',
+        items: [{ product_id: target.id, quantity: 1 }],
+      }),
+    });
+    assert.equal(unauthedCheckout.status, 401);
+
+    const createOrder = async (phone: string, custToken: string) =>
       fetch(`${srv.url}/orders`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${custToken}`,
+          'Idempotency-Key': crypto.randomUUID(),
+        },
         body: JSON.stringify({
           first_name: 'Client',
           last_name: 'Test',
@@ -145,12 +194,19 @@ test('Security, RBAC, price-tampering protection, concurrent reservation oversel
         }),
       }).then((r) => r.json());
 
-    const o1 = await createOrder('0700000001');
-    const o2 = await createOrder('0700000002');
+    const o1 = await createOrder('0700000001', custToken1);
+    const o2 = await createOrder('0700000002', custToken2);
     assert.equal(o1.success, true);
     assert.equal(o2.success, true);
     // Canonical server pricing enforced
     assert.equal(o1.data.total_xof, 2 * 15000 + zone.delivery_fee_xof);
+
+    // Verify customer 1 sees ONLY their own order (no IDOR / cross-account leak)
+    const c1Orders = await fetch(`${srv.url}/auth/orders`, {
+      headers: { Authorization: `Bearer ${custToken1}` },
+    }).then((r) => r.json());
+    assert.equal(c1Orders.data.length, 1);
+    assert.equal(c1Orders.data[0].id, o1.data.id);
 
     // 6. Concurrent reservation oversell test: stock = 3, two orders of 2 units each -> only ONE can succeed, other gets 409
     const [c1, c2] = await Promise.all([
