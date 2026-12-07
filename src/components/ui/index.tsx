@@ -13,11 +13,11 @@ export function Button({
   size?: 'sm' | 'md' | 'lg';
 }) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 whitespace-nowrap shrink-0 cursor-pointer';
   const variants = {
-    primary: 'bg-[#0F172A] text-white hover:bg-[#1E3A5F]',
-    secondary: 'bg-white text-[#1E293B] border border-slate-200 hover:bg-slate-50',
-    accent: 'bg-amber-600 text-white hover:bg-amber-700',
+    primary: 'bg-[#0F172A] text-white hover:bg-[#1E3A5F] hover:shadow-sm',
+    secondary: 'bg-white text-[#1E293B] border border-slate-200 hover:bg-slate-50 hover:border-slate-300',
+    accent: 'bg-amber-600 text-white hover:bg-amber-700 hover:shadow-sm',
     ghost: 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100',
     danger: 'bg-red-600 text-white hover:bg-red-700',
   };
@@ -100,17 +100,28 @@ export function PriceDisplay({
   price,
   compareAt,
   size = 'md',
+  showSavings = false,
 }: {
   price: number;
   compareAt?: number | null;
   size?: 'sm' | 'md' | 'lg';
+  showSavings?: boolean;
 }) {
   const sizeCls = size === 'lg' ? 'text-2xl font-bold' : size === 'sm' ? 'text-sm font-semibold' : 'text-base font-semibold';
+  const hasDiscount = Boolean(compareAt && compareAt > price);
+  const savings = hasDiscount && compareAt ? Math.round(compareAt - price) : 0;
+  const percent = hasDiscount && compareAt ? Math.max(1, Math.round((savings / compareAt) * 100)) : 0;
+
   return (
-    <div className="flex items-baseline gap-2.5 tabular-nums font-mono">
+    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 tabular-nums font-mono">
       <span className={`${sizeCls} text-[#0F172A]`}>{formatXOF(price)}</span>
-      {compareAt && compareAt > price && (
+      {hasDiscount && compareAt && (
         <span className="text-xs text-slate-400 line-through">{formatXOF(compareAt)}</span>
+      )}
+      {showSavings && savings > 0 && (
+        <span className="font-sans text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+          Économisez {formatXOF(savings)} (−{percent}%)
+        </span>
       )}
     </div>
   );

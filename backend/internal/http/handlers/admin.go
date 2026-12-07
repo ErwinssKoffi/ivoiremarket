@@ -33,10 +33,14 @@ func NewAdminHandler(pool *pgxpool.Pool, ordersSvc *orders.Service, purchasesSvc
 
 func (h *AdminHandler) logAudit(ctx context.Context, actorID uuid.UUID, action, entityType, entityID string, newValues any, ip string) {
 	payload, _ := json.Marshal(newValues)
+	var actorPtr *uuid.UUID
+	if actorID != uuid.Nil {
+		actorPtr = &actorID
+	}
 	_, _ = h.pool.Exec(ctx,
 		`INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, new_values, ip_address)
 		 VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-		actorID, action, entityType, entityID, string(payload), ip,
+		actorPtr, action, entityType, entityID, string(payload), ip,
 	)
 }
 
@@ -158,13 +162,18 @@ func (h *AdminHandler) GetOrderDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var ordNum, custName, custPhone, city, commune, addr, landmark, status, payStatus, resStatus, createdAt string
-	var sub, fee, total int64
+	var ordNum, custName, custPhone, city, commune, neighborhood, addr, landmark, notes, status, payStatus, resStatus, courierName, courierPhone, createdAt string
+	var sub, discount, fee, total int64
 	err = h.pool.QueryRow(r.Context(), `
-		SELECT order_number, customer_name, customer_phone, delivery_city, delivery_commune, delivery_address,
-		       delivery_landmark, subtotal_xof, delivery_fee_xof, total_xof, status, payment_status, reservation_status, created_at::text
+		SELECT order_number, customer_name, customer_phone, delivery_city, delivery_commune,
+		       delivery_neighborhood, delivery_address, delivery_landmark, delivery_notes,
+		       subtotal_xof, discount_xof, delivery_fee_xof, total_xof, status, payment_status,
+		       reservation_status, courier_name, courier_phone, created_at::text
 		FROM orders WHERE id = $1
-	`, orderID).Scan(&ordNum, &custName, &custPhone, &city, &commune, &addr, &landmark, &sub, &fee, &total, &status, &payStatus, &resStatus, &createdAt)
+	`, orderID).Scan(
+		&ordNum, &custName, &custPhone, &city, &commune, &neighborhood, &addr, &landmark, &notes,
+		&sub, &discount, &fee, &total, &status, &payStatus, &resStatus, &courierName, &courierPhone, &createdAt,
+	)
 	if err != nil {
 		response.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Commande introuvable")
 		return
@@ -189,23 +198,66 @@ func (h *AdminHandler) GetOrderDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	type historyDTO struct {
+		PreviousStatus *string `json:"previous_status"`
+		NewStatus      string  `json:"new_status"`
+		Reason         string  `json:"reason"`
+		CreatedAt      string  `json:"created_at"`
+	}
+	history := make([]historyDTO, 0)
+	if rows, err := h.pool.Query(r.Context(), `SELECT previous_status, new_status, reason, created_at::text FROM order_status_history WHERE order_id = $1 ORDER BY created_at ASC`, orderID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var hItem historyDTO
+			if err := rows.Scan(&hItem.PreviousStatus, &hItem.NewStatus, &hItem.Reason, &hItem.CreatedAt); err == nil {
+				history = append(history, hItem)
+			}
+		}
+	}
+
+	type paymentDTO struct {
+		Status      string  `json:"status"`
+		AmountXOF   int64   `json:"amount_xof"`
+		CollectedBy string  `json:"collected_by"`
+		CollectedAt *string `json:"collected_at"`
+		Notes       string  `json:"notes"`
+	}
+	payments := make([]paymentDTO, 0)
+	if rows, err := h.pool.Query(r.Context(), `SELECT status, amount_xof, collected_by, collected_at::text, notes FROM payments WHERE order_id = $1 ORDER BY created_at DESC`, orderID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var p paymentDTO
+			if err := rows.Scan(&p.Status, &p.AmountXOF, &p.CollectedBy, &p.CollectedAt, &p.Notes); err == nil {
+				payments = append(payments, p)
+			}
+		}
+	}
+
 	response.JSON(w, r, http.StatusOK, map[string]any{
-		"id":                 orderID,
-		"order_number":       ordNum,
-		"customer_name":      custName,
-		"customer_phone":     custPhone,
-		"delivery_city":      city,
-		"delivery_commune":   commune,
-		"delivery_address":   addr,
-		"delivery_landmark":  landmark,
-		"subtotal_xof":       sub,
-		"delivery_fee_xof":   fee,
-		"total_xof":          total,
-		"status":             status,
-		"payment_status":     payStatus,
-		"reservation_status": resStatus,
-		"created_at":         createdAt,
-		"items":              items,
+		"id":                    orderID,
+		"order_number":          ordNum,
+		"customer_name":         custName,
+		"customer_phone":        custPhone,
+		"delivery_city":         city,
+		"delivery_commune":      commune,
+		"delivery_neighborhood": neighborhood,
+		"delivery_address":      addr,
+		"delivery_landmark":     landmark,
+		"delivery_notes":        notes,
+		"subtotal_xof":          sub,
+		"discount_xof":          discount,
+		"delivery_fee_xof":      fee,
+		"total_xof":             total,
+		"status":                status,
+		"payment_method":        "cash_on_delivery",
+		"payment_status":        payStatus,
+		"reservation_status":    resStatus,
+		"courier_name":          courierName,
+		"courier_phone":         courierPhone,
+		"created_at":            createdAt,
+		"items":                 items,
+		"history":               history,
+		"payments":              payments,
 	}, "")
 }
 

@@ -580,6 +580,44 @@ paths:
           schema: { type: string }
       responses:
         '200': { description: Bannière supprimée }
+  /admin/media:
+    post:
+      tags: [Admin Produits & Catégories]
+      summary: Téléverser une image vers Supabase Storage (JPEG/PNG/WebP, aucun stockage local)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                bucket: { type: string, enum: [product-images, category-images, banner-images] }
+                prefix: { type: string }
+      responses:
+        '201': { description: Image téléversée et URL publique retournée }
+        '413': { description: Fichier trop volumineux }
+        '415': { description: Type MIME non autorisé }
+        '503': { description: Stockage Supabase non configuré }
+    delete:
+      tags: [Admin Produits & Catégories]
+      summary: Supprimer un média dans Supabase Storage
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bucket, path]
+              properties:
+                bucket: { type: string, enum: [product-images, category-images, banner-images] }
+                path: { type: string }
+      responses:
+        '200': { description: Média supprimé }
+        '400': { description: Bucket ou chemin invalide }
+        '503': { description: Stockage Supabase non configuré }
   /admin/users:
     get:
       tags: [Admin Rapports & Sécurité]

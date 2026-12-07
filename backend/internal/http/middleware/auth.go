@@ -21,10 +21,10 @@ type ctxKey string
 const UserContextKey ctxKey = "auth_user"
 
 type AuthUser struct {
-	ID       uuid.UUID
-	Email    string
-	FullName string
-	Roles    []string
+	ID       uuid.UUID `json:"id"`
+	Email    string    `json:"email"`
+	FullName string    `json:"fullName"`
+	Roles    []string  `json:"roles"`
 }
 
 func UserFromContext(ctx context.Context) (*AuthUser, bool) {

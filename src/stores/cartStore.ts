@@ -14,11 +14,31 @@ export interface CartItem {
   maxStock: number;
 }
 
+export interface RecentlyViewedProduct {
+  id: string;
+  slug: string;
+  sku: string;
+  name: string;
+  category_name: string;
+  category_slug: string;
+  sale_price_xof: number;
+  compare_at_price_xof: number | null;
+  promo_label: string | null;
+  available_stock: number;
+  image_url: string | null;
+}
+
+const MAX_RECENTLY_VIEWED = 8;
+
 interface CartState {
   items: CartItem[];
   favorites: string[];
+  recentlyViewed: RecentlyViewedProduct[];
+  selectedZoneId: string;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  setSelectedZoneId: (zoneId: string) => void;
+  recordViewedProduct: (product: RecentlyViewedProduct) => void;
   addItem: (item: Omit<CartItem, 'quantity'>, qty?: number) => void;
   updateQuantity: (productId: string, variantId: string | null | undefined, quantity: number) => void;
   removeItem: (productId: string, variantId?: string | null) => void;
@@ -31,8 +51,18 @@ export const useCartStore = create<CartState>()(
     (set) => ({
       items: [],
       favorites: [],
+      recentlyViewed: [],
+      selectedZoneId: '',
       drawerOpen: false,
       setDrawerOpen: (open) => set({ drawerOpen: open }),
+      setSelectedZoneId: (zoneId) => set({ selectedZoneId: zoneId }),
+      recordViewedProduct: (product) =>
+        set((state) => {
+          const filtered = state.recentlyViewed.filter((p) => p.id !== product.id);
+          return {
+            recentlyViewed: [product, ...filtered].slice(0, MAX_RECENTLY_VIEWED),
+          };
+        }),
       addItem: (item, qty = 1) =>
         set((state) => {
           const idx = state.items.findIndex(
@@ -78,7 +108,12 @@ export const useCartStore = create<CartState>()(
     }),
     {
       name: 'ivoiremarche_cart_v1',
-      partialize: (state) => ({ items: state.items, favorites: state.favorites }),
+      partialize: (state) => ({
+        items: state.items,
+        favorites: state.favorites,
+        recentlyViewed: state.recentlyViewed,
+        selectedZoneId: state.selectedZoneId,
+      }),
     }
   )
 );

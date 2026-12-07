@@ -156,6 +156,8 @@ func (h *AdminHandler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 		Status                string  `json:"status"`
 		IsFeatured            bool    `json:"is_featured"`
 		IsActive              bool    `json:"is_active"`
+		SEOTitle              string  `json:"seo_title"`
+		SEODescription        string  `json:"seo_description"`
 		QuantityOnHand        int     `json:"quantity_on_hand"`
 		QuantityReserved      int     `json:"quantity_reserved"`
 		AvailableStock        int     `json:"available_stock"`
@@ -165,7 +167,7 @@ func (h *AdminHandler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 	err = h.pool.QueryRow(r.Context(), `
 		SELECT p.id, p.category_id, c.name, p.sku, p.slug, p.name, p.short_description, p.description,
 		       p.sale_price_xof, p.suggested_sale_price_xof, p.purchase_cost_xof, p.landed_cost_xof,
-		       p.compare_at_price_xof, p.status, p.is_featured, p.is_active,
+		       p.compare_at_price_xof, p.status, p.is_featured, p.is_active, p.seo_title, p.seo_description,
 		       COALESCE(i.quantity_on_hand, 0), COALESCE(i.quantity_reserved, 0),
 		       GREATEST(COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0), 0),
 		       COALESCE(i.low_stock_threshold, 5),
@@ -176,7 +178,7 @@ func (h *AdminHandler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 		WHERE p.id = $1`, prodID).Scan(
 		&p.ID, &p.CategoryID, &p.CategoryName, &p.SKU, &p.Slug, &p.Name, &p.ShortDescription, &p.Description,
 		&p.SalePriceXOF, &p.SuggestedSalePriceXOF, &p.PurchaseCostXOF, &p.LandedCostXOF,
-		&p.CompareAtPriceXOF, &p.Status, &p.IsFeatured, &p.IsActive,
+		&p.CompareAtPriceXOF, &p.Status, &p.IsFeatured, &p.IsActive, &p.SEOTitle, &p.SEODescription,
 		&p.QuantityOnHand, &p.QuantityReserved, &p.AvailableStock, &p.LowStockThreshold, &p.ImageURL,
 	)
 	if err != nil {

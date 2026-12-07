@@ -22,8 +22,10 @@ export interface ProductPublic {
   sale_price_xof: number;
   compare_at_price_xof: number | null;
   promo_label: string | null;
-  is_featured: number;
+  is_featured: number | boolean;
   available_stock: number;
+  seo_title?: string;
+  seo_description?: string;
   image_url: string | null;
   images?: Array<{ id: string; image_url: string; alt_text: string; display_order: number }>;
   variants?: Array<{ id: string; sku: string; name: string; attributes: string; sale_price_xof: number | null }>;
@@ -108,6 +110,8 @@ export interface AdminProduct {
   quantity_reserved: number;
   available_stock: number;
   low_stock_threshold: number;
+  seo_title?: string;
+  seo_description?: string;
   image_url: string | null;
 }
 

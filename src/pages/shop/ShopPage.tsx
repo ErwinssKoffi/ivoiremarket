@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 import type { Category, ProductPublic } from '../../types';
+import { resolveAbsoluteUrl, usePageSEO } from '../../utils/seo';
 import { ProductCard } from '../../components/products/ProductCard';
 import { Button, EmptyState, ErrorState, LoadingSkeleton, PageHeader } from '../../components/ui';
 
@@ -44,6 +45,62 @@ export function ShopPage() {
   const currentCatObj = categories.find((c) => c.slug === activeCategorySlug);
   const items = productsQuery.data?.items || [];
   const pagination = productsQuery.data?.pagination;
+
+  const seoConfig = useMemo(() => {
+    const isCatPage = Boolean(currentCatObj);
+    const title = isCatPage
+      ? `${currentCatObj!.name} — Livraison Côte d'Ivoire | IvoireMarché`
+      : q.trim()
+      ? `Recherche "${q.trim()}" — Boutique IvoireMarché`
+      : "Boutique — Tous nos produits livrés en Côte d'Ivoire | IvoireMarché";
+    const description = isCatPage
+      ? currentCatObj!.description ||
+        `Découvrez notre sélection ${currentCatObj!.name} livrée à Abidjan et en Côte d'Ivoire avec paiement à la livraison.`
+      : "Parcourez tous les articles disponibles sur IvoireMarché. Prix en FCFA, livraison rapide à Abidjan et paiement en espèces à la livraison.";
+    const canonicalPath = routeCategory ? `/categorie/${routeCategory}` : '/boutique';
+
+    const collectionLd: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: isCatPage ? currentCatObj!.name : 'Boutique IvoireMarché',
+      description,
+      url: resolveAbsoluteUrl(canonicalPath),
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: items.length,
+        itemListElement: items.map((p, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          item: {
+            '@type': 'Product',
+            name: p.name,
+            sku: p.sku,
+            url: resolveAbsoluteUrl(`/produit/${p.slug}`),
+            ...(p.image_url ? { image: resolveAbsoluteUrl(p.image_url) } : {}),
+            offers: {
+              '@type': 'Offer',
+              priceCurrency: 'XOF',
+              price: Math.round(p.sale_price_xof),
+              availability:
+                p.available_stock > 0
+                  ? 'https://schema.org/InStock'
+                  : 'https://schema.org/OutOfStock',
+            },
+          },
+        })),
+      },
+    };
+
+    return {
+      title,
+      description,
+      canonicalPath,
+      ogImage: currentCatObj?.image_url || null,
+      jsonLd: collectionLd,
+    };
+  }, [currentCatObj, q, routeCategory, items]);
+
+  usePageSEO(seoConfig);
 
   const applyFilter = (catSlug: string) => {
     setSelectedCat(catSlug);

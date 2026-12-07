@@ -37,8 +37,10 @@ INSERT INTO inventory (product_id, quantity_on_hand, quantity_reserved, low_stoc
 SELECT id, 0, 0, 5 FROM products
 ON CONFLICT DO NOTHING;
 
--- 20 Zones de livraison initiales Côte d'Ivoire
-INSERT INTO delivery_zones (city, commune, neighborhood, delivery_fee_xof, estimated_delivery, instructions) VALUES
+-- 20 Zones de livraison initiales Côte d'Ivoire (idempotent)
+INSERT INTO delivery_zones (city, commune, neighborhood, delivery_fee_xof, estimated_delivery, instructions)
+SELECT v.city, v.commune, v.neighborhood, v.fee, v.eta, v.instr
+FROM (VALUES
   ('Abidjan', 'Abidjan Centre', 'Toutes communes centrales', 1500, '24h ouvrées', 'Livraison express par coursier partenaire'),
   ('Abidjan', 'Cocody', 'Riviera / Angré / Deux-Plateaux', 1500, 'Même jour ou 24h', 'Appel du livreur 30 min avant passage'),
   ('Abidjan', 'Yopougon', 'Selmer / Maroc / Niangon', 2000, '24h ouvrées', 'Préciser un point de repère connu'),
@@ -58,7 +60,11 @@ INSERT INTO delivery_zones (city, commune, neighborhood, delivery_fee_xof, estim
   ('San Pedro', 'San Pedro', 'Cité / Bardot / Balmer', 4000, '48h - 72h', 'Expédition sécurisée Côte d''Ivoire'),
   ('Daloa', 'Daloa', 'Lobia / Tazibouo / Commerce', 4000, '48h - 72h', 'Expédition interurbaine suivie'),
   ('Korhogo', 'Korhogo', 'Soba / Petit Paris / Koko', 4500, '72h ouvrées', 'Expédition nord Côte d''Ivoire'),
-  ('Gagnoa', 'Gagnoa', 'Dioulabougou / Garahio', 4000, '48h - 72h', 'Expédition interurbaine suivie');
+  ('Gagnoa', 'Gagnoa', 'Dioulabougou / Garahio', 4000, '48h - 72h', 'Expédition interurbaine suivie')
+) AS v(city, commune, neighborhood, fee, eta, instr)
+WHERE NOT EXISTS (
+  SELECT 1 FROM delivery_zones dz WHERE dz.city = v.city AND dz.commune = v.commune
+);
 
 INSERT INTO store_settings (setting_key, setting_value) VALUES
   ('store_name', 'IvoireMarché'),

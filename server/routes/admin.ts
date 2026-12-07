@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { db, runInTransaction } from '../db.ts';
 import {
@@ -1694,4 +1694,253 @@ adminRouter.get('/audit-logs', requireRoles(['owner', 'admin']), (req: AuthedReq
     )
     .all();
   res.json({ success: true, data: rows, request_id: req.requestId });
+});
+
+// --- Médias Supabase Storage (parité backend Go, aucun stockage local) ---
+const MEDIA_BUCKET_LIMITS: Record<string, number> = {
+  'product-images': 5 * 1024 * 1024,
+  'category-images': 5 * 1024 * 1024,
+  'banner-images': 8 * 1024 * 1024,
+};
+
+function sniffImageMime(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | '' {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return '';
+}
+
+function isSafeStoragePath(objectPath: string): boolean {
+  if (!objectPath || objectPath.startsWith('/') || objectPath.includes('\\') || objectPath.includes('..') || objectPath.includes('//')) {
+    return false;
+  }
+  return /^[a-zA-Z0-9._/-]+$/.test(objectPath);
+}
+
+adminRouter.post(
+  '/media',
+  requireRoles(['admin', 'manager']),
+  express.raw({ type: 'multipart/form-data', limit: '9mb' }),
+  async (req: AuthedRequest, res) => {
+    const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    if (!supabaseUrl || !serviceKey) {
+      res.status(503).json({
+        success: false,
+        code: 'STORAGE_UNCONFIGURED',
+        message: 'Stockage Supabase non configuré (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquants).',
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    const contentType = req.headers['content-type'] || '';
+    if (!Buffer.isBuffer(req.body) || !contentType.includes('multipart/form-data')) {
+      res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Formulaire multipart invalide.',
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    let formData: FormData;
+    try {
+      formData = await new Response(new Uint8Array(req.body), {
+        headers: { 'content-type': contentType },
+      }).formData();
+    } catch {
+      res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Lecture du formulaire multipart impossible.',
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    const bucket = String(formData.get('bucket') || process.env.SUPABASE_STORAGE_BUCKET || 'product-images').trim();
+    const prefix = String(formData.get('prefix') || '').trim().replace(/^\/+|\/+$/g, '');
+    const file = formData.get('file');
+    const maxBytes = MEDIA_BUCKET_LIMITS[bucket];
+    if (!maxBytes) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_BUCKET',
+        message: 'Bucket de stockage invalide.',
+        request_id: req.requestId,
+      });
+      return;
+    }
+    if (!(file instanceof File)) {
+      res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: "Champ fichier 'file' requis.",
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    const buf = Buffer.from(await file.arrayBuffer());
+    if (buf.length === 0) {
+      res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Fichier vide.', request_id: req.requestId });
+      return;
+    }
+    if (buf.length > maxBytes) {
+      res.status(413).json({
+        success: false,
+        code: 'FILE_TOO_LARGE',
+        message: 'Fichier trop volumineux pour ce bucket.',
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    const detectedMime = sniffImageMime(buf);
+    if (!detectedMime) {
+      res.status(415).json({
+        success: false,
+        code: 'INVALID_FILE_TYPE',
+        message: 'Type de fichier non autorisé (JPEG, PNG ou WebP uniquement).',
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    const ext = detectedMime === 'image/webp' ? 'webp' : detectedMime === 'image/png' ? 'png' : 'jpg';
+    const fileName = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
+    const objectPath = prefix ? `${prefix}/${fileName}` : fileName;
+    if (!isSafeStoragePath(objectPath)) {
+      res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Préfixe de dossier invalide.',
+        request_id: req.requestId,
+      });
+      return;
+    }
+
+    try {
+      const upstream = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${objectPath}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+          'Content-Type': detectedMime,
+          'x-upsert': 'false',
+        },
+        body: new Uint8Array(buf),
+      });
+      if (!upstream.ok) {
+        res.status(502).json({
+          success: false,
+          code: 'STORAGE_UPSTREAM_ERROR',
+          message: "Échec de l'envoi vers Supabase Storage.",
+          request_id: req.requestId,
+        });
+        return;
+      }
+
+      const publicUrl = `${supabaseUrl}/storage/v1/object/public/${bucket}/${objectPath}`;
+      logAudit(
+        req.user!.id,
+        'UPLOAD_MEDIA',
+        'storage_objects',
+        `${bucket}/${objectPath}`,
+        null,
+        { bucket, path: objectPath, url: publicUrl, content_type: detectedMime, size: buf.length },
+        req.ip || ''
+      );
+      res.status(201).json({
+        success: true,
+        data: { url: publicUrl, bucket, path: objectPath, content_type: detectedMime, size: buf.length },
+        message: 'Image téléversée',
+        request_id: req.requestId,
+      });
+    } catch {
+      res.status(502).json({
+        success: false,
+        code: 'STORAGE_UPSTREAM_ERROR',
+        message: "Échec de l'envoi vers Supabase Storage.",
+        request_id: req.requestId,
+      });
+    }
+  }
+);
+
+adminRouter.delete('/media', requireRoles(['admin', 'manager']), async (req: AuthedRequest, res) => {
+  const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!supabaseUrl || !serviceKey) {
+    res.status(503).json({
+      success: false,
+      code: 'STORAGE_UNCONFIGURED',
+      message: 'Stockage Supabase non configuré (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquants).',
+      request_id: req.requestId,
+    });
+    return;
+  }
+
+  const bucket = String(req.body?.bucket || req.query.bucket || process.env.SUPABASE_STORAGE_BUCKET || 'product-images').trim();
+  const objectPath = String(req.body?.path || req.query.path || '').trim();
+  if (!MEDIA_BUCKET_LIMITS[bucket]) {
+    res.status(400).json({ success: false, code: 'INVALID_BUCKET', message: 'Bucket de stockage invalide.', request_id: req.requestId });
+    return;
+  }
+  if (!isSafeStoragePath(objectPath)) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: "Chemin d'objet invalide.", request_id: req.requestId });
+    return;
+  }
+
+  try {
+    const upstream = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prefixes: [objectPath] }),
+    });
+    if (!upstream.ok) {
+      res.status(502).json({
+        success: false,
+        code: 'STORAGE_UPSTREAM_ERROR',
+        message: 'Échec de la suppression dans Supabase Storage.',
+        request_id: req.requestId,
+      });
+      return;
+    }
+    logAudit(req.user!.id, 'DELETE_MEDIA', 'storage_objects', `${bucket}/${objectPath}`, null, { bucket, path: objectPath }, req.ip || '');
+    res.json({ success: true, message: 'Image supprimée du stockage', request_id: req.requestId });
+  } catch {
+    res.status(502).json({
+      success: false,
+      code: 'STORAGE_UPSTREAM_ERROR',
+      message: 'Échec de la suppression dans Supabase Storage.',
+      request_id: req.requestId,
+    });
+  }
 });

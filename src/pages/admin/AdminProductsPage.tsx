@@ -6,6 +6,7 @@ import { apiRequest } from '../../services/api';
 import type { AdminProduct, Category } from '../../types';
 import { formatXOF, PRODUCT_STATUS_META } from '../../utils/format';
 import { Button, Input, LoadingSkeleton, Modal, PageHeader, Select, StatusTag } from '../../components/ui';
+import { ImageUploadField } from '../../components/ui/ImageUploadField';
 
 interface ProductVariant {
   id: string;
@@ -86,6 +87,8 @@ export function AdminProductsPage() {
         landed_cost_xof: Number(editing.landed_cost_xof) || 0,
         compare_at_price_xof: editing.compare_at_price_xof ? Number(editing.compare_at_price_xof) : null,
         is_featured: Boolean(editing.is_featured),
+        seo_title: editing.seo_title || '',
+        seo_description: editing.seo_description || '',
         image_url: editing.image_url || '',
       };
 
@@ -338,10 +341,12 @@ export function AdminProductsPage() {
                 />
               </div>
 
-              <Input
-                label="Image URL (ou chemin local /src/assets/images/...)"
+              <ImageUploadField
+                label="Image produit"
+                bucket="product-images"
+                prefix="products"
                 value={editing.image_url || ''}
-                onChange={(e) => setEditing({ ...editing, image_url: e.target.value })}
+                onChange={(url) => setEditing({ ...editing, image_url: url })}
               />
               <Input
                 label="Description courte"
@@ -355,6 +360,20 @@ export function AdminProductsPage() {
                   value={editing.description || ''}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })}
                   className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm focus:border-[#0F172A] focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Titre SEO (balise <title>, optionnel)"
+                  placeholder="Ex: Hachoir manuel inox — Livraison Abidjan"
+                  value={editing.seo_title || ''}
+                  onChange={(e) => setEditing({ ...editing, seo_title: e.target.value })}
+                />
+                <Input
+                  label="Meta description SEO (optionnel)"
+                  placeholder="Description affichée sur Google (155 car. max)"
+                  value={editing.seo_description || ''}
+                  onChange={(e) => setEditing({ ...editing, seo_description: e.target.value })}
                 />
               </div>
               <label className="inline-flex items-center gap-2 text-sm text-slate-700">
