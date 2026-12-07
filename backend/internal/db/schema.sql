@@ -236,14 +236,130 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 9. Indexation ciblée
+-- 9. Fournisseurs & Approvisionnements Chine (parité Supabase 00001 §9)
+CREATE TABLE IF NOT EXISTS suppliers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_name TEXT NOT NULL,
+  country TEXT NOT NULL DEFAULT 'Chine',
+  platform TEXT NOT NULL DEFAULT 'Alibaba' CHECK (platform IN ('Alibaba', 'AliExpress', '1688', 'Autre')),
+  website_url TEXT NOT NULL DEFAULT '',
+  contact_name TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS supplier_products (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  supplier_id UUID NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+  product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  supplier_reference TEXT NOT NULL DEFAULT '',
+  purchase_price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  purchase_currency TEXT NOT NULL DEFAULT 'CNY',
+  minimum_order_quantity INTEGER NOT NULL DEFAULT 1,
+  unit_weight_kg NUMERIC(10, 3) NOT NULL DEFAULT 0.5,
+  product_url TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  supplier_id UUID NOT NULL REFERENCES suppliers(id) ON DELETE RESTRICT,
+  reference TEXT UNIQUE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ordered' CHECK (status IN ('draft', 'ordered', 'in_transit', 'received', 'cancelled')),
+  allocation_method TEXT NOT NULL DEFAULT 'value' CHECK (allocation_method IN ('value', 'quantity', 'weight')),
+  purchase_amount BIGINT NOT NULL DEFAULT 0 CHECK (purchase_amount >= 0),
+  transport_cost_xof BIGINT NOT NULL DEFAULT 0 CHECK (transport_cost_xof >= 0),
+  insurance_cost_xof BIGINT NOT NULL DEFAULT 0 CHECK (insurance_cost_xof >= 0),
+  customs_cost_xof BIGINT NOT NULL DEFAULT 0 CHECK (customs_cost_xof >= 0),
+  forwarder_cost_xof BIGINT NOT NULL DEFAULT 0 CHECK (forwarder_cost_xof >= 0),
+  other_costs_xof BIGINT NOT NULL DEFAULT 0 CHECK (other_costs_xof >= 0),
+  total_cost_xof BIGINT NOT NULL DEFAULT 0 CHECK (total_cost_xof >= 0),
+  expected_arrival DATE,
+  received_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  purchase_order_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  product_id UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+  supplier_reference TEXT NOT NULL DEFAULT '',
+  quantity_ordered INTEGER NOT NULL CHECK (quantity_ordered > 0),
+  quantity_received INTEGER NOT NULL DEFAULT 0 CHECK (quantity_received >= 0),
+  purchase_unit_price BIGINT NOT NULL CHECK (purchase_unit_price >= 0),
+  unit_weight_kg NUMERIC(10, 3) NOT NULL DEFAULT 0.5,
+  landed_unit_cost_xof BIGINT NOT NULL DEFAULT 0 CHECK (landed_unit_cost_xof >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 10. Promotions, Bannières, Paramètres, Idempotence & Audit (parité Supabase 00001 §10)
+CREATE TABLE IF NOT EXISTS promotions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  discount_type TEXT NOT NULL CHECK (discount_type IN ('fixed_xof', 'percent')),
+  discount_value BIGINT NOT NULL CHECK (discount_value > 0),
+  start_date TIMESTAMPTZ NOT NULL,
+  end_date TIMESTAMPTZ NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS banners (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  image_url TEXT NOT NULL,
+  target_url TEXT NOT NULL DEFAULT '/boutique',
+  display_order INTEGER NOT NULL DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS store_settings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  setting_key TEXT UNIQUE NOT NULL,
+  setting_value TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  key TEXT UNIQUE NOT NULL,
+  request_hash TEXT NOT NULL,
+  response_reference TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_user_id UUID REFERENCES user_profiles(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  old_values JSONB,
+  new_values JSONB,
+  ip_address TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 11. Indexation ciblée
 CREATE INDEX IF NOT EXISTS idx_products_published_active
   ON products (category_id, created_at DESC)
   WHERE status = 'published' AND is_active = TRUE;
 
 CREATE INDEX IF NOT EXISTS idx_products_slug ON products (slug);
 CREATE INDEX IF NOT EXISTS idx_products_sku ON products (sku);
+CREATE INDEX IF NOT EXISTS idx_categories_slug ON categories (slug);
 CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders (payment_status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_number_phone ON orders (order_number, customer_phone);
+CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers (phone_normalized);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_product_date ON stock_movements (product_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stock_reservations_order_active ON stock_reservations (order_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders (supplier_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs (entity_type, entity_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_collections_order_status ON collections (order_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_collections_collected_at ON collections (collected_at DESC);

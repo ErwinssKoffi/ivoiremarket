@@ -24,6 +24,10 @@ type Config struct {
 	SupabaseURL           string
 	SupabaseJWKSURL       string
 	SupabaseStorageBucket string
+	// SupabaseServiceRoleKey : clé serveur uniquement (jamais exposée au client).
+	// Utilisée pour l'API Admin Supabase Auth (création d'utilisateurs) et
+	// l'upload/suppression Supabase Storage. Ne jamais la journaliser.
+	SupabaseServiceRoleKey string
 	CORSAllowedOrigins    []string
 	RateLimitEnabled      bool
 	RateLimitRequests     int
@@ -69,6 +73,7 @@ func Load() Config {
 		SupabaseURL:           strings.TrimSpace(os.Getenv("SUPABASE_URL")),
 		SupabaseJWKSURL:       strings.TrimSpace(os.Getenv("SUPABASE_JWKS_URL")),
 		SupabaseStorageBucket: getEnv("SUPABASE_STORAGE_BUCKET", "product-images"),
+		SupabaseServiceRoleKey: strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_ROLE_KEY")),
 		CORSAllowedOrigins:    origins,
 		RateLimitEnabled:      getEnv("RATE_LIMIT_ENABLED", "true") == "true",
 		RateLimitRequests:     rateReqs,

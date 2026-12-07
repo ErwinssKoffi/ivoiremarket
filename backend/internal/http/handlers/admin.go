@@ -15,16 +15,20 @@ import (
 	"github.com/ivoiremarche/marketplace/backend/internal/http/response"
 	"github.com/ivoiremarche/marketplace/backend/internal/orders"
 	"github.com/ivoiremarche/marketplace/backend/internal/purchases"
+	"github.com/ivoiremarche/marketplace/backend/internal/storage"
+	"github.com/ivoiremarche/marketplace/backend/internal/users"
 )
 
 type AdminHandler struct {
-	pool      *pgxpool.Pool
-	orders    *orders.Service
-	purchases *purchases.Service
+	pool       *pgxpool.Pool
+	orders     *orders.Service
+	purchases  *purchases.Service
+	storage    *storage.Client
+	authAdmin  *users.Client
 }
 
-func NewAdminHandler(pool *pgxpool.Pool, ordersSvc *orders.Service, purchasesSvc *purchases.Service) *AdminHandler {
-	return &AdminHandler{pool: pool, orders: ordersSvc, purchases: purchasesSvc}
+func NewAdminHandler(pool *pgxpool.Pool, ordersSvc *orders.Service, purchasesSvc *purchases.Service, storageClient *storage.Client, authAdmin *users.Client) *AdminHandler {
+	return &AdminHandler{pool: pool, orders: ordersSvc, purchases: purchasesSvc, storage: storageClient, authAdmin: authAdmin}
 }
 
 func (h *AdminHandler) logAudit(ctx context.Context, actorID uuid.UUID, action, entityType, entityID string, newValues any, ip string) {

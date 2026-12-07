@@ -18,6 +18,8 @@ import (
 	"github.com/ivoiremarche/marketplace/backend/internal/http/response"
 	"github.com/ivoiremarche/marketplace/backend/internal/orders"
 	"github.com/ivoiremarche/marketplace/backend/internal/purchases"
+	"github.com/ivoiremarche/marketplace/backend/internal/storage"
+	"github.com/ivoiremarche/marketplace/backend/internal/users"
 )
 
 func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handler {
@@ -75,7 +77,9 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 	ordersSvc := orders.NewService(pool)
 	purchasesSvc := purchases.NewService(pool)
 	pub := handlers.NewPublicHandler(pool, ordersSvc)
-	adm := handlers.NewAdminHandler(pool, ordersSvc, purchasesSvc)
+	storageClient := storage.NewClient(cfg.SupabaseURL, cfg.SupabaseServiceRoleKey, cfg.SupabaseStorageBucket)
+	authAdminClient := users.NewClient(cfg.SupabaseURL, cfg.SupabaseServiceRoleKey)
+	adm := handlers.NewAdminHandler(pool, ordersSvc, purchasesSvc, storageClient, authAdminClient)
 
 	var verifier *auth.JWKSVerifier
 	if cfg.SupabaseJWKSURL != "" && cfg.SupabaseURL != "" {
@@ -100,9 +104,25 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 			ar.Get("/me", adm.Me)
 			ar.Get("/dashboard", adm.Dashboard)
 
-			// Produits
+			// Produits & Variantes (parité Express + OpenAPI)
 			ar.Get("/products", adm.ListAdminProducts)
+			ar.With(middleware.RequireRoles("admin", "manager")).Post("/products", adm.CreateProduct)
+			ar.Get("/products/{id}", adm.GetProductByID)
+			ar.With(middleware.RequireRoles("admin", "manager")).Put("/products/{id}", adm.UpdateProduct)
+			ar.With(middleware.RequireRoles("admin")).Delete("/products/{id}", adm.DeleteProduct)
 			ar.With(middleware.RequireRoles("admin", "manager")).Patch("/products/{id}/publish", adm.PublishProduct)
+			ar.With(middleware.RequireRoles("admin", "manager")).Post("/products/{id}/variants", adm.CreateVariant)
+			ar.With(middleware.RequireRoles("admin", "manager")).Delete("/products/{id}/variants/{variantId}", adm.DeleteVariant)
+
+			// Catégories (409 si des produits sont rattachés)
+			ar.Get("/categories", adm.ListAdminCategories)
+			ar.With(middleware.RequireRoles("admin", "manager")).Post("/categories", adm.CreateCategory)
+			ar.With(middleware.RequireRoles("admin", "manager")).Put("/categories/{id}", adm.UpdateCategory)
+			ar.With(middleware.RequireRoles("admin", "manager")).Delete("/categories/{id}", adm.DeleteCategory)
+
+			// Médias Supabase Storage (upload/suppression sécurisée, aucun stockage local)
+			ar.With(middleware.RequireRoles("admin", "manager")).Post("/media", adm.UploadMedia)
+			ar.With(middleware.RequireRoles("admin", "manager")).Delete("/media", adm.DeleteMedia)
 
 			// Commandes & Livraisons
 			ar.Get("/orders", adm.ListOrders)
@@ -120,12 +140,33 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/inventory/movements", adm.CreateStockMovement)
 			ar.Get("/suppliers", adm.ListSuppliers)
 			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/suppliers", adm.CreateSupplier)
+			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Put("/suppliers/{id}", adm.UpdateSupplier)
+			ar.Get("/purchases", adm.ListPurchases)
 			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/purchases", adm.CreatePurchase)
 			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/purchases/{id}/receive", adm.ReceivePurchase)
 
-			// Rapports, RBAC, Paramètres & Audit
+			// Clients & Rapports
+			ar.Get("/customers", adm.ListCustomers)
+			ar.Get("/customers/{id}", adm.GetCustomerByID)
+			ar.Get("/reports/sales", adm.SalesReport)
+			ar.Get("/reports/products", adm.ProductsReport)
 			ar.Get("/reports/profitability", adm.ProfitabilityReport)
+
+			// Zones de livraison, Promotions & Bannières
+			ar.Get("/delivery-zones", adm.ListDeliveryZones)
+			ar.With(middleware.RequireRoles("admin", "manager", "delivery_manager")).Post("/delivery-zones", adm.CreateDeliveryZone)
+			ar.With(middleware.RequireRoles("admin", "manager", "delivery_manager")).Put("/delivery-zones/{id}", adm.UpdateDeliveryZone)
+			ar.Get("/promotions", adm.ListPromotions)
+			ar.With(middleware.RequireRoles("admin", "manager")).Post("/promotions", adm.CreatePromotion)
+			ar.With(middleware.RequireRoles("admin", "manager")).Delete("/promotions/{id}", adm.DeletePromotion)
+			ar.Get("/banners", adm.ListBanners)
+			ar.With(middleware.RequireRoles("admin", "manager")).Post("/banners", adm.CreateBanner)
+			ar.With(middleware.RequireRoles("admin", "manager")).Put("/banners/{id}", adm.UpdateBanner)
+			ar.With(middleware.RequireRoles("admin", "manager")).Delete("/banners/{id}", adm.DeleteBanner)
+
+			// RBAC, Paramètres & Audit
 			ar.With(middleware.RequireRoles("owner", "admin")).Get("/users", adm.ListUsers)
+			ar.With(middleware.RequireRoles("owner")).Post("/users", adm.CreateUser)
 			ar.With(middleware.RequireRoles("owner")).Patch("/users/{id}/role", adm.UpdateUserRole)
 			ar.Get("/settings", adm.GetSettings)
 			ar.With(middleware.RequireRoles("owner", "admin")).Put("/settings", adm.UpdateSettings)
