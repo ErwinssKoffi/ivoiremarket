@@ -7,6 +7,10 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #F8FAFC;
@@ -20,6 +24,49 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Masquage propre des scrollbars pour les pistes carrousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Ombres de bordure et effets de surélévation multicouches */
+.elevation-card {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 12px -2px rgba(15, 23, 42, 0.04);
+  transition:
+    box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.elevation-card:hover {
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.08),
+    0 14px 30px -10px rgba(15, 23, 42, 0.14),
+    0 6px 14px -6px rgba(217, 119, 6, 0.12);
+}
+
+.elevation-amber:hover {
+  box-shadow:
+    0 0 0 1px rgba(217, 119, 6, 0.25),
+    0 18px 36px -12px rgba(180, 83, 9, 0.22),
+    0 8px 18px -8px rgba(15, 23, 42, 0.12);
+}
+
+.elevation-floating {
+  box-shadow:
+    0 8px 24px -6px rgba(15, 23, 42, 0.18),
+    0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 /* Bon de préparation imprimable dédié : masqué à l'écran, isolé seul sur page A4 à l'impression */

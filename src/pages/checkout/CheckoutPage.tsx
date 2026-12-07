@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Banknote, ShieldCheck } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Banknote, ChevronDown, HelpCircle, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiRequest } from '../../services/api';
 import { useCartStore } from '../../stores/cartStore';
@@ -12,6 +13,7 @@ import type { DeliveryZone, OrderSummary } from '../../types';
 import { formatXOF } from '../../utils/format';
 import { isValidCIPhone } from '../../utils/phone';
 import { Button, EmptyState, Input, PageHeader, Select } from '../../components/ui';
+import { EASE_EDITORIAL } from '../../components/motion/MotionPrimitives';
 
 export const checkoutSchema = z.object({
   first_name: z.string().trim().min(2, 'Veuillez saisir votre prénom'),
@@ -31,10 +33,38 @@ export const checkoutSchema = z.object({
 
 type CheckoutForm = z.infer<typeof checkoutSchema>;
 
+const CHECKOUT_FAQ_ITEMS = [
+  {
+    id: 'open-before-pay',
+    question: 'Puis-je ouvrir le colis avant de payer ?',
+    answer:
+      'Oui. Vous pouvez vérifier l’état et la conformité de votre article directement devant le livreur avant de régler en espèces (FCFA).',
+  },
+  {
+    id: 'cancel-before-dispatch',
+    question: 'Puis-je annuler avant le départ du livreur ?',
+    answer:
+      'Oui, sans frais. Notre équipe vous appelle toujours pour confirmer la commande avant l’expédition ; vous pouvez modifier ou annuler à ce moment.',
+  },
+  {
+    id: 'return-48h',
+    question: 'Que faire si le produit présente un défaut après remise ?',
+    answer:
+      'Vous bénéficiez d’un délai de 48 heures après la livraison pour demander un échange ou un retour auprès de notre service client à Abidjan.',
+  },
+  {
+    id: 'multi-items-fee',
+    question: 'Les frais de livraison changent-ils pour plusieurs articles ?',
+    answer:
+      'Non : un seul forfait de livraison s’applique par commande groupée vers la même adresse.',
+  },
+];
+
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { items, clearCart } = useCartStore();
+  const { items, clearCart, selectedZoneId: storedZoneId, setSelectedZoneId } = useCartStore();
   const [submitting, setSubmitting] = useState(false);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(CHECKOUT_FAQ_ITEMS[0].id);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const zonesQuery = useQuery({
@@ -53,7 +83,7 @@ export function CheckoutPage() {
       first_name: '',
       last_name: '',
       customer_phone: '',
-      delivery_zone_id: '',
+      delivery_zone_id: storedZoneId || '',
       delivery_address: '',
       delivery_landmark: '',
       delivery_notes: '',
@@ -83,6 +113,10 @@ export function CheckoutPage() {
       </div>
     );
   }
+
+  const zoneField = register('delivery_zone_id', {
+    onChange: (e) => setSelectedZoneId(e.target.value),
+  });
 
   const onSubmit = async (data: CheckoutForm) => {
     setSubmitting(true);
@@ -118,7 +152,12 @@ export function CheckoutPage() {
       />
 
       <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.42, ease: EASE_EDITORIAL }}
+          className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5 elevation-card"
+        >
           <h2 className="text-lg font-semibold text-[#0F172A]">Coordonnées & Livraison en Côte d’Ivoire</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -138,7 +177,7 @@ export function CheckoutPage() {
           <Select
             label="Ville / Commune / Zone de livraison *"
             id="delivery_zone_id"
-            {...register('delivery_zone_id')}
+            {...zoneField}
             error={errors.delivery_zone_id?.message}
           >
             <option value="">Sélectionnez votre zone...</option>
@@ -187,52 +226,113 @@ export function CheckoutPage() {
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Résumé droite */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-5 lg:sticky lg:top-24">
-          <h2 className="text-lg font-semibold text-[#0F172A]">Récapitulatif de commande</h2>
+        {/* Résumé droite + Mini-FAQ contextuelle */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.48, delay: 0.06, ease: EASE_EDITORIAL }}
+          className="lg:col-span-5 space-y-5 lg:sticky lg:top-24"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5 elevation-card">
+            <h2 className="text-lg font-semibold text-[#0F172A]">Récapitulatif de commande</h2>
 
-          <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-            {items.map((item) => (
-              <div key={`${item.productId}-${item.variantId || 'default'}`} className="py-3 flex justify-between gap-3 text-sm">
-                <div>
-                  <p className="font-medium text-[#0F172A]">{item.name}</p>
-                  <p className="text-xs text-slate-500 tabular-nums">Qté : {item.quantity}</p>
+            <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+              {items.map((item) => (
+                <div key={`${item.productId}-${item.variantId || 'default'}`} className="py-3 flex justify-between gap-3 text-sm">
+                  <div>
+                    <p className="font-medium text-[#0F172A]">{item.name}</p>
+                    <p className="text-xs text-slate-500 tabular-nums">Qté : {item.quantity}</p>
+                  </div>
+                  <span className="font-mono font-medium tabular-nums shrink-0">
+                    {formatXOF(item.indicativePriceXof * item.quantity)}
+                  </span>
                 </div>
-                <span className="font-mono font-medium tabular-nums shrink-0">
-                  {formatXOF(item.indicativePriceXof * item.quantity)}
+              ))}
+            </div>
+
+            <div className="pt-4 border-t border-slate-200 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-600">Sous-total articles</span>
+                <span className="font-mono tabular-nums">{formatXOF(subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">Frais de livraison</span>
+                <span className="font-mono tabular-nums">
+                  {selectedZone ? formatXOF(deliveryFee) : 'Sélectionnez une zone'}
                 </span>
               </div>
-            ))}
+              {selectedZone && (
+                <div className="flex justify-between text-xs text-emerald-700">
+                  <span>Délai estimé ({selectedZone.commune})</span>
+                  <span className="font-medium">{selectedZone.estimated_delivery}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-3 border-t border-slate-200 text-base font-bold text-[#0F172A]">
+                <span>Total à payer à la livraison</span>
+                <span className="font-mono tabular-nums">{formatXOF(total)}</span>
+              </div>
+            </div>
+
+            <Button type="submit" variant="accent" size="lg" disabled={submitting} className="w-full shadow-sm hover:shadow-md hover:shadow-amber-600/20">
+              {submitting ? 'Validation en cours...' : 'CONFIRMER MA COMMANDE'}
+            </Button>
+
+            <p className="flex items-center gap-2 text-xs text-slate-500">
+              <ShieldCheck className="w-4 h-4 text-[#1E3A5F] shrink-0" />
+              <span>Calcul sécurisé côté serveur · Numéro de suivi généré immédiatement.</span>
+            </p>
           </div>
 
-          <div className="pt-4 border-t border-slate-200 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-600">Sous-total articles</span>
-              <span className="font-mono tabular-nums">{formatXOF(subtotal)}</span>
+          {/* Mini-FAQ contextuelle animée */}
+          <section
+            aria-label="Questions fréquentes avant confirmation"
+            className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 elevation-card"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <HelpCircle className="w-4 h-4 text-amber-600" />
+              <span>Questions rapides avant de confirmer</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600">Frais de livraison</span>
-              <span className="font-mono tabular-nums">
-                {selectedZone ? formatXOF(deliveryFee) : 'Sélectionnez une zone'}
-              </span>
+            <div className="divide-y divide-slate-100">
+              {CHECKOUT_FAQ_ITEMS.map((faq) => {
+                const isOpen = openFaqId === faq.id;
+                return (
+                  <div key={faq.id} className="py-2.5 first:pt-1 last:pb-0">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                      className="w-full flex items-center justify-between gap-3 text-left text-xs font-semibold text-[#0F172A] hover:text-amber-700 transition-colors cursor-pointer"
+                    >
+                      <span>{faq.question}</span>
+                      <motion.span
+                        animate={{ rotate: isOpen ? 180 : 0 }}
+                        transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
+                        className="shrink-0 text-slate-400"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </motion.span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
+                          className="overflow-hidden"
+                        >
+                          <p className="pt-2 text-xs text-slate-600 leading-relaxed">{faq.answer}</p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
             </div>
-            <div className="flex justify-between pt-3 border-t border-slate-200 text-base font-bold text-[#0F172A]">
-              <span>Total à payer à la livraison</span>
-              <span className="font-mono tabular-nums">{formatXOF(total)}</span>
-            </div>
-          </div>
-
-          <Button type="submit" variant="accent" size="lg" disabled={submitting} className="w-full">
-            {submitting ? 'Validation en cours...' : 'CONFIRMER MA COMMANDE'}
-          </Button>
-
-          <p className="flex items-center gap-2 text-xs text-slate-500">
-            <ShieldCheck className="w-4 h-4 text-[#1E3A5F] shrink-0" />
-            <span>Calcul sécurisé côté serveur · Numéro de suivi généré immédiatement.</span>
-          </p>
-        </div>
+          </section>
+        </motion.div>
       </form>
     </div>
   );

@@ -14,8 +14,15 @@ function getJsonLdScripts(): Array<Record<string, unknown>> {
 
 describe('SEO dynamique & JSON-LD Schema.org', () => {
   it('injecte <title>, <meta description> et JSON-LD Product + BreadcrumbList sur ProductDetailPage', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/delivery/zones')) {
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+      }
+      if (url.includes('/store/settings')) {
+        return new Response(JSON.stringify({ success: true, data: { whatsapp: '+2250700000000' } }), { status: 200 });
+      }
+      return new Response(
         JSON.stringify({
           success: true,
           data: {
@@ -42,8 +49,8 @@ describe('SEO dynamique & JSON-LD Schema.org', () => {
           },
         }),
         { status: 200 }
-      )
-    );
+      );
+    });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

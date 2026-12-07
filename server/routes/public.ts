@@ -98,6 +98,7 @@ publicRouter.get('/products', (req: AuthedRequest, res) => {
   const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
   const inStockOnly = req.query.in_stock === 'true';
   const featuredOnly = req.query.featured === 'true';
+  const promoOnly = req.query.promo === 'true';
   const minPrice = Number(req.query.min_price) || 0;
   const maxPrice = Number(req.query.max_price) || 0;
   const page = Math.max(1, Number(req.query.page) || 1);
@@ -121,6 +122,15 @@ publicRouter.get('/products', (req: AuthedRequest, res) => {
   }
   if (featuredOnly) {
     where.push('p.is_featured = 1');
+  }
+  if (promoOnly) {
+    where.push(
+      `((p.compare_at_price_xof IS NOT NULL AND p.compare_at_price_xof > p.sale_price_xof) OR EXISTS (
+        SELECT 1 FROM promotions pr
+        WHERE pr.product_id = p.id AND pr.is_active = 1
+          AND datetime(pr.start_date) <= datetime('now') AND datetime(pr.end_date) >= datetime('now')
+      ))`
+    );
   }
   if (minPrice > 0) {
     where.push('p.sale_price_xof >= ?');

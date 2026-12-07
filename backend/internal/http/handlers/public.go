@@ -130,6 +130,23 @@ func (h *PublicHandler) GetStoreSettings(w http.ResponseWriter, r *http.Request)
 	response.JSON(w, r, http.StatusOK, out, "")
 }
 
+func applyActivePromo(basePrice int64, compareAt *int64, promoName, discountType *string, discountVal *int64) (int64, *int64, *string) {
+	if promoName == nil || discountType == nil || discountVal == nil || basePrice <= 0 {
+		return basePrice, compareAt, nil
+	}
+	discounted := basePrice
+	if *discountType == "fixed_xof" {
+		discounted = basePrice - *discountVal
+	} else {
+		discounted = (basePrice*(100-*discountVal) + 50) / 100
+	}
+	if discounted < 0 {
+		discounted = 0
+	}
+	orig := basePrice
+	return discounted, &orig, promoName
+}
+
 func (h *PublicHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	limit := 24
 	if qLimit, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && qLimit > 0 && qLimit <= 48 {
@@ -143,6 +160,8 @@ func (h *PublicHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	categorySlug := strings.TrimSpace(r.URL.Query().Get("category"))
 	search := strings.TrimSpace(r.URL.Query().Get("q"))
 	inStockOnly := r.URL.Query().Get("in_stock") == "true"
+	featuredOnly := r.URL.Query().Get("featured") == "true"
+	promoOnly := r.URL.Query().Get("promo") == "true"
 
 	orderBy := "p.is_featured DESC, p.created_at DESC"
 	switch r.URL.Query().Get("sort") {
@@ -164,23 +183,45 @@ func (h *PublicHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		  AND ($1 = '' OR c.slug = $1)
 		  AND ($2 = '' OR p.name ILIKE '%' || $2 || '%' OR p.sku ILIKE '%' || $2 || '%')
 		  AND ($3 = FALSE OR (COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0)) > 0)
-	`, categorySlug, search, inStockOnly).Scan(&total)
+		  AND ($4 = FALSE OR p.is_featured = TRUE)
+		  AND ($5 = FALSE OR (
+		    (p.compare_at_price_xof IS NOT NULL AND p.compare_at_price_xof > p.sale_price_xof)
+		    OR EXISTS (
+		      SELECT 1 FROM promotions pr
+		      WHERE pr.product_id = p.id AND pr.is_active = TRUE
+		        AND pr.start_date <= NOW() AND pr.end_date >= NOW()
+		    )
+		  ))
+	`, categorySlug, search, inStockOnly, featuredOnly, promoOnly).Scan(&total)
 
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT p.id, p.category_id, c.name, c.slug, p.sku, p.slug, p.name, p.short_description,
 		       p.sale_price_xof, p.compare_at_price_xof, p.is_featured,
 		       GREATEST(COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0), 0) AS available_stock,
-		       (SELECT image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.display_order ASC LIMIT 1) AS image_url
+		       (SELECT image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.display_order ASC LIMIT 1) AS image_url,
+		       pr.name, pr.discount_type, pr.discount_value
 		FROM products p
 		JOIN categories c ON c.id = p.category_id
 		LEFT JOIN inventory i ON i.product_id = p.id AND i.variant_id IS NULL
+		LEFT JOIN LATERAL (
+			SELECT name, discount_type, discount_value
+			FROM promotions
+			WHERE product_id = p.id AND is_active = TRUE AND start_date <= NOW() AND end_date >= NOW()
+			ORDER BY created_at DESC
+			LIMIT 1
+		) pr ON TRUE
 		WHERE p.status = 'published' AND p.is_active = TRUE AND p.sale_price_xof > 0
 		  AND ($1 = '' OR c.slug = $1)
 		  AND ($2 = '' OR p.name ILIKE '%' || $2 || '%' OR p.sku ILIKE '%' || $2 || '%')
 		  AND ($3 = FALSE OR (COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0)) > 0)
+		  AND ($4 = FALSE OR p.is_featured = TRUE)
+		  AND ($5 = FALSE OR (
+		    (p.compare_at_price_xof IS NOT NULL AND p.compare_at_price_xof > p.sale_price_xof)
+		    OR pr.name IS NOT NULL
+		  ))
 		ORDER BY `+orderBy+`
-		LIMIT $4 OFFSET $5
-	`, categorySlug, search, inStockOnly, limit, offset)
+		LIMIT $6 OFFSET $7
+	`, categorySlug, search, inStockOnly, featuredOnly, promoOnly, limit, offset)
 	if err != nil {
 		response.Error(w, r, http.StatusInternalServerError, "DB_ERROR", "Impossible de charger le catalogue")
 		return
@@ -198,6 +239,7 @@ func (h *PublicHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		ShortDesc      string  `json:"short_description"`
 		SalePriceXOF   int64   `json:"sale_price_xof"`
 		CompareAtXOF   *int64  `json:"compare_at_price_xof"`
+		PromoLabel     *string `json:"promo_label"`
 		IsFeatured     bool    `json:"is_featured"`
 		AvailableStock int     `json:"available_stock"`
 		ImageURL       *string `json:"image_url"`
@@ -205,7 +247,10 @@ func (h *PublicHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	items := make([]prodDTO, 0)
 	for rows.Next() {
 		var p prodDTO
-		if err := rows.Scan(&p.ID, &p.CategoryID, &p.CategoryName, &p.CategorySlug, &p.SKU, &p.Slug, &p.Name, &p.ShortDesc, &p.SalePriceXOF, &p.CompareAtXOF, &p.IsFeatured, &p.AvailableStock, &p.ImageURL); err == nil {
+		var promoName, discountType *string
+		var discountVal *int64
+		if err := rows.Scan(&p.ID, &p.CategoryID, &p.CategoryName, &p.CategorySlug, &p.SKU, &p.Slug, &p.Name, &p.ShortDesc, &p.SalePriceXOF, &p.CompareAtXOF, &p.IsFeatured, &p.AvailableStock, &p.ImageURL, &promoName, &discountType, &discountVal); err == nil {
+			p.SalePriceXOF, p.CompareAtXOF, p.PromoLabel = applyActivePromo(p.SalePriceXOF, p.CompareAtXOF, promoName, discountType, discountVal)
 			items = append(items, p)
 		}
 	}
@@ -277,20 +322,32 @@ func (h *PublicHandler) GetProductBySlug(w http.ResponseWriter, r *http.Request)
 	var id, catID, catName, catSlug, sku, name, shortDesc, desc, seoTitle, seoDesc string
 	var salePrice int64
 	var compareAt *int64
+	var promoName, discountType *string
+	var discountVal *int64
 	var avail int
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT p.id, p.category_id, c.name, c.slug, p.sku, p.name, p.short_description, p.description,
 		       p.sale_price_xof, p.compare_at_price_xof, p.seo_title, p.seo_description,
-		       GREATEST(COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0), 0)
+		       GREATEST(COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0), 0),
+		       pr.name, pr.discount_type, pr.discount_value
 		FROM products p
 		JOIN categories c ON c.id = p.category_id
 		LEFT JOIN inventory i ON i.product_id = p.id AND i.variant_id IS NULL
+		LEFT JOIN LATERAL (
+			SELECT name, discount_type, discount_value
+			FROM promotions
+			WHERE product_id = p.id AND is_active = TRUE AND start_date <= NOW() AND end_date >= NOW()
+			ORDER BY created_at DESC
+			LIMIT 1
+		) pr ON TRUE
 		WHERE p.slug = $1 AND p.status = 'published' AND p.is_active = TRUE AND p.sale_price_xof > 0
-	`, slug).Scan(&id, &catID, &catName, &catSlug, &sku, &name, &shortDesc, &desc, &salePrice, &compareAt, &seoTitle, &seoDesc, &avail)
+	`, slug).Scan(&id, &catID, &catName, &catSlug, &sku, &name, &shortDesc, &desc, &salePrice, &compareAt, &seoTitle, &seoDesc, &avail, &promoName, &discountType, &discountVal)
 	if err != nil {
 		response.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Produit introuvable")
 		return
 	}
+	var promoLabel *string
+	salePrice, compareAt, promoLabel = applyActivePromo(salePrice, compareAt, promoName, discountType, discountVal)
 
 	type imgDTO struct {
 		ID           string `json:"id"`
@@ -339,6 +396,7 @@ func (h *PublicHandler) GetProductBySlug(w http.ResponseWriter, r *http.Request)
 		"description":          desc,
 		"sale_price_xof":       salePrice,
 		"compare_at_price_xof": compareAt,
+		"promo_label":          promoLabel,
 		"seo_title":            seoTitle,
 		"seo_description":      seoDesc,
 		"available_stock":      avail,

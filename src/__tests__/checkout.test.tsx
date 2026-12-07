@@ -80,7 +80,7 @@ describe('Validation téléphone Côte d’Ivoire (phone.ts)', () => {
 describe('CheckoutPage', () => {
   beforeEach(() => {
     window.localStorage.clear();
-    useCartStore.setState({ items: [], favorites: [], drawerOpen: false });
+    useCartStore.setState({ items: [], favorites: [], recentlyViewed: [], selectedZoneId: '', drawerOpen: false });
   });
 
   it('affiche un état vide lorsque le panier ne contient aucun article', () => {
