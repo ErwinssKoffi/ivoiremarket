@@ -76,3 +76,31 @@ func TestConfigValidationProductionRequiresDatabaseURL(t *testing.T) {
 		t.Fatalf("Validate() doit échouer en production sans DATABASE_URL")
 	}
 }
+
+// Registered admin endpoints must go through authentication, even without a database.
+func TestAdminRoutesRequireAuthenticationConfiguration(t *testing.T) {
+	router := httpapi.NewRouter(config.Load(), testLogger(), nil)
+	for _, tc := range []struct{ method, path string }{
+		{"POST", "/api/v1/admin/products"}, {"GET", "/api/v1/admin/products/abc"},
+		{"PUT", "/api/v1/admin/products/abc"}, {"DELETE", "/api/v1/admin/products/abc"},
+		{"POST", "/api/v1/admin/products/abc/variants"}, {"DELETE", "/api/v1/admin/products/abc/variants/def"},
+		{"GET", "/api/v1/admin/categories"}, {"POST", "/api/v1/admin/categories"},
+		{"PUT", "/api/v1/admin/categories/abc"}, {"DELETE", "/api/v1/admin/categories/abc"},
+		{"POST", "/api/v1/admin/media"}, {"DELETE", "/api/v1/admin/media"},
+		{"PUT", "/api/v1/admin/suppliers/abc"}, {"GET", "/api/v1/admin/purchases"},
+		{"GET", "/api/v1/admin/customers"}, {"GET", "/api/v1/admin/customers/abc"},
+		{"GET", "/api/v1/admin/reports/sales"}, {"GET", "/api/v1/admin/reports/products"},
+		{"GET", "/api/v1/admin/delivery-zones"}, {"POST", "/api/v1/admin/delivery-zones"}, {"PUT", "/api/v1/admin/delivery-zones/abc"},
+		{"GET", "/api/v1/admin/promotions"}, {"POST", "/api/v1/admin/promotions"}, {"DELETE", "/api/v1/admin/promotions/abc"},
+		{"GET", "/api/v1/admin/banners"}, {"POST", "/api/v1/admin/banners"}, {"PUT", "/api/v1/admin/banners/abc"}, {"DELETE", "/api/v1/admin/banners/abc"},
+		{"POST", "/api/v1/admin/users"},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("expected auth unavailable (503), got %d", rec.Code)
+			}
+		})
+	}
+}

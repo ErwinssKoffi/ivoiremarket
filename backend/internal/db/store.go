@@ -5,17 +5,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// DBTX correspond à l'interface générée par sqlc pour exécuter des requêtes
-// indifféremment sur *pgxpool.Pool ou pgx.Tx.
-type DBTX interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
 
 // Store encapsule le pool PostgreSQL Supabase et fournit l'exécution transactionnelle ACID.
 type Store struct {

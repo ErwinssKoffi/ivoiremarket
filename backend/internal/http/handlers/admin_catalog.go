@@ -198,6 +198,7 @@ func (h *AdminHandler) CreateStockMovement(w http.ResponseWriter, r *http.Reques
 		response.Error(w, r, http.StatusInternalServerError, "COMMIT_ERROR", "Erreur validation")
 		return
 	}
+	h.logAudit(r.Context(), actorID(r), "CREATE_STOCK_MOVEMENT", "stock_movements", prodID.String(), body, r.RemoteAddr)
 	response.JSON(w, r, http.StatusCreated, nil, "Mouvement de stock enregistré")
 }
 
@@ -248,6 +249,10 @@ func (h *AdminHandler) CreateSupplier(w http.ResponseWriter, r *http.Request) {
 	if body.Platform == "" {
 		body.Platform = "Alibaba"
 	}
+	if !validPlatform(body.Platform) {
+		response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Plateforme invalide (Alibaba, AliExpress, 1688, Autre)")
+		return
+	}
 	id := uuid.New()
 	if _, err := h.pool.Exec(r.Context(),
 		`INSERT INTO suppliers (id, company_name, country, platform, website_url, contact_name, contact, notes)
@@ -257,6 +262,8 @@ func (h *AdminHandler) CreateSupplier(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, r, http.StatusInternalServerError, "DB_ERROR", "Erreur création fournisseur")
 		return
 	}
+	h.logAudit(r.Context(), actorID(r), "CREATE_SUPPLIER", "suppliers", id.String(),
+		map[string]string{"company_name": body.CompanyName, "platform": body.Platform}, r.RemoteAddr)
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": id}, "Fournisseur créé")
 }
 
@@ -269,6 +276,7 @@ func (h *AdminHandler) CreatePurchase(w http.ResponseWriter, r *http.Request) {
 		CustomsXOF       int64  `json:"customs_cost_xof"`
 		ForwarderXOF     int64  `json:"forwarder_cost_xof"`
 		OtherXOF         int64  `json:"other_costs_xof"`
+		ExpectedArrival  string `json:"expected_arrival"`
 		Items            []struct {
 			ProductID         string  `json:"product_id"`
 			SupplierReference string  `json:"supplier_reference"`
@@ -289,10 +297,28 @@ func (h *AdminHandler) CreatePurchase(w http.ResponseWriter, r *http.Request) {
 	if body.AllocationMethod == "" {
 		body.AllocationMethod = "value"
 	}
+	if !validAllocationMethod(body.AllocationMethod) {
+		response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Méthode de répartition invalide (value, quantity, weight)")
+		return
+	}
+	if body.TransportXOF < 0 || body.InsuranceXOF < 0 || body.CustomsXOF < 0 || body.ForwarderXOF < 0 || body.OtherXOF < 0 {
+		response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Les coûts d'approche XOF doivent être positifs ou nuls")
+		return
+	}
 
 	var purchaseAmount int64
 	for _, it := range body.Items {
+		if it.QuantityOrdered <= 0 || it.PurchaseUnitPrice < 0 {
+			response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Quantités et prix unitaires invalides")
+			return
+		}
 		purchaseAmount += it.PurchaseUnitPrice * it.QuantityOrdered
+	}
+
+	var supplierExists bool
+	if err := h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM suppliers WHERE id = $1)`, supID).Scan(&supplierExists); err != nil || !supplierExists {
+		response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Fournisseur introuvable")
+		return
 	}
 	totalCost := purchaseAmount + body.TransportXOF + body.InsuranceXOF + body.CustomsXOF + body.ForwarderXOF + body.OtherXOF
 	poID := uuid.New()
@@ -305,10 +331,19 @@ func (h *AdminHandler) CreatePurchase(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
+	var expectedArrival any
+	if strings.TrimSpace(body.ExpectedArrival) != "" {
+		parsed, err := time.Parse("2006-01-02", strings.TrimSpace(body.ExpectedArrival))
+		if err != nil {
+			response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Date d'arrivée prévue invalide (AAAA-MM-JJ)")
+			return
+		}
+		expectedArrival = parsed
+	}
 	if _, err := tx.Exec(r.Context(),
-		`INSERT INTO purchase_orders (id, supplier_id, reference, status, allocation_method, purchase_amount, transport_cost_xof, insurance_cost_xof, customs_cost_xof, forwarder_cost_xof, other_costs_xof, total_cost_xof)
-		 VALUES ($1, $2, $3, 'ordered', $4, $5, $6, $7, $8, $9, $10, $11)`,
-		poID, supID, ref, body.AllocationMethod, purchaseAmount, body.TransportXOF, body.InsuranceXOF, body.CustomsXOF, body.ForwarderXOF, body.OtherXOF, totalCost,
+		`INSERT INTO purchase_orders (id, supplier_id, reference, status, allocation_method, purchase_amount, transport_cost_xof, insurance_cost_xof, customs_cost_xof, forwarder_cost_xof, other_costs_xof, total_cost_xof, expected_arrival)
+		 VALUES ($1, $2, $3, 'ordered', $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		poID, supID, ref, body.AllocationMethod, purchaseAmount, body.TransportXOF, body.InsuranceXOF, body.CustomsXOF, body.ForwarderXOF, body.OtherXOF, totalCost, expectedArrival,
 	); err != nil {
 		response.Error(w, r, http.StatusInternalServerError, "DB_ERROR", "Erreur création approvisionnement")
 		return
@@ -335,6 +370,8 @@ func (h *AdminHandler) CreatePurchase(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, r, http.StatusInternalServerError, "COMMIT_ERROR", "Erreur validation")
 		return
 	}
+	h.logAudit(r.Context(), actorID(r), "CREATE_PURCHASE", "purchase_orders", poID.String(),
+		map[string]any{"reference": ref, "supplier_id": supID.String(), "total_cost_xof": totalCost}, r.RemoteAddr)
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": poID, "reference": ref}, "Approvisionnement enregistré")
 }
 
