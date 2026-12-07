@@ -1,0 +1,672 @@
+openapi: 3.1.0
+info:
+  title: IvoireMarché API
+  version: 1.0.0
+  description: >
+    API REST officielle de la marketplace IvoireMarché (Côte d'Ivoire).
+    Tous les montants sont exprimés en Francs CFA (XOF) entiers.
+    Mode de paiement unique V1 : Cash on Delivery (cash_on_delivery) avec séparation stricte entre livraison et encaissement.
+servers:
+  - url: /api/v1
+    description: API v1 relative
+
+tags:
+  - name: Santé
+  - name: Catalogue public
+  - name: Commandes client
+  - name: Admin Auth
+  - name: Admin Produits & Catégories
+  - name: Admin Commandes & Livraisons
+  - name: Admin Stocks & Approvisionnements
+  - name: Admin Rapports & Sécurité
+
+paths:
+  /categories:
+    get:
+      tags: [Catalogue public]
+      summary: Liste des catégories actives
+      responses:
+        '200':
+          description: Liste des catégories triées par display_order
+  /categories/{slug}:
+    get:
+      tags: [Catalogue public]
+      summary: Détail d'une catégorie et ses produits publiés
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Catégorie et produits publiés }
+        '404': { description: Catégorie introuvable }
+  /banners:
+    get:
+      tags: [Catalogue public]
+      summary: Bannières actives de la page d'accueil
+      responses:
+        '200': { description: Bannières actives }
+  /store/settings:
+    get:
+      tags: [Catalogue public]
+      summary: Paramètres publics de la boutique (téléphone, WhatsApp, politiques)
+      responses:
+        '200': { description: Paramètres publics }
+  /delivery/zones:
+    get:
+      tags: [Catalogue public]
+      summary: Zones de livraison actives en Côte d'Ivoire avec frais en XOF
+      responses:
+        '200': { description: Liste des zones de livraison }
+  /products:
+    get:
+      tags: [Catalogue public]
+      summary: Catalogue des produits publiés (jamais de brouillons, coûts ou marges)
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [newest, price_asc, price_desc, popular] }
+        - name: in_stock
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200': { description: Résultats paginés du catalogue public }
+  /products/{slug}:
+    get:
+      tags: [Catalogue public]
+      summary: Fiche produit publique par slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Produit publié avec images, variantes et produits similaires }
+        '404': { description: Produit introuvable ou non publié }
+  /search:
+    get:
+      tags: [Catalogue public]
+      summary: Recherche texte sur le catalogue publié
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Résultats de recherche }
+  /orders:
+    post:
+      tags: [Commandes client]
+      summary: Création transactionnelle d'une commande Cash on Delivery sans compte client
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Commande créée en statut pending_confirmation et payment_status unpaid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderCreatedResponse'
+        '400': { description: Erreur de validation }
+        '409': { description: Stock insuffisant ou conflit d'idempotence }
+  /orders/track:
+    get:
+      tags: [Commandes client]
+      summary: Suivi sécurisé de commande par numéro + téléphone (protection anti-énumération)
+      parameters:
+        - name: order_number
+          in: query
+          required: true
+          schema: { type: string }
+        - name: phone
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Statut, articles et historique de la commande }
+        '404': { description: Réponse générique si commande ou téléphone invalide }
+        '429': { description: Trop de tentatives }
+
+  /admin/bootstrap-status:
+    get:
+      tags: [Admin Auth]
+      summary: Indique si le bootstrap du premier compte propriétaire est requis
+      responses:
+        '200': { description: Statut du bootstrap }
+  /admin/bootstrap:
+    post:
+      tags: [Admin Auth]
+      summary: Crée le premier compte owner (verrouillé définitivement après exécution)
+      responses:
+        '201': { description: Compte owner créé et jeton de session retourné }
+        '403': { description: Bootstrap déjà verrouillé }
+  /admin/login:
+    post:
+      tags: [Admin Auth]
+      summary: Connexion back-office
+      responses:
+        '200': { description: Jeton Bearer et profil avec rôles }
+        '401': { description: Identifiants invalides }
+  /admin/me:
+    get:
+      tags: [Admin Auth]
+      summary: Profil administrateur connecté
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Profil et rôles RBAC }
+  /admin/dashboard:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: KPI réels calculés en base (commandé vs livré vs encaissé)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: KPI, séries 30 jours, top produits, répartition catégories }
+  /admin/products:
+    get:
+      tags: [Admin Produits & Catégories]
+      summary: Liste complète des produits (brouillons, publiés, archivés) avec coûts et stocks
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Liste produits admin }
+    post:
+      tags: [Admin Produits & Catégories]
+      summary: Créer un produit (démarre en draft avec stock 0)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Produit créé }
+  /admin/products/{id}:
+    get:
+      tags: [Admin Produits & Catégories]
+      summary: Détail complet d'un produit admin avec images et variantes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Détail produit }
+    put:
+      tags: [Admin Produits & Catégories]
+      summary: Mettre à jour un produit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Produit mis à jour }
+    delete:
+      tags: [Admin Produits & Catégories]
+      summary: Supprimer ou archiver un produit s'il a un historique de commandes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Produit supprimé ou archivé }
+  /admin/products/{id}/publish:
+    patch:
+      tags: [Admin Produits & Catégories]
+      summary: Changer le statut du produit (draft / published / archived)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Statut mis à jour }
+        '400': { description: Prix validé > 0 FCFA requis avant publication }
+  /admin/products/{id}/variants:
+    post:
+      tags: [Admin Produits & Catégories]
+      summary: Ajouter une variante (couleur, taille, SKU dédié)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '201': { description: Variante ajoutée }
+  /admin/products/{id}/variants/{variantId}:
+    delete:
+      tags: [Admin Produits & Catégories]
+      summary: Supprimer une variante
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: variantId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Variante supprimée }
+  /admin/categories:
+    get:
+      tags: [Admin Produits & Catégories]
+      summary: Liste des catégories avec nombre de références
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Catégories }
+    post:
+      tags: [Admin Produits & Catégories]
+      summary: Créer une catégorie
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Catégorie créée }
+  /admin/categories/{id}:
+    put:
+      tags: [Admin Produits & Catégories]
+      summary: Modifier une catégorie
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Catégorie mise à jour }
+    delete:
+      tags: [Admin Produits & Catégories]
+      summary: Supprimer une catégorie sans produits rattachés
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Catégorie supprimée }
+        '409': { description: Catégorie utilisée par des produits }
+  /admin/orders:
+    get:
+      tags: [Admin Commandes & Livraisons]
+      summary: Liste filtrable des commandes
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Commandes }
+  /admin/orders/{id}:
+    get:
+      tags: [Admin Commandes & Livraisons]
+      summary: Détail d'une commande, articles, historique et encaissements
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Détail complet commande }
+  /admin/orders/{id}/confirm:
+    post:
+      tags: [Admin Commandes & Livraisons]
+      summary: Confirme la commande et réserve le stock atomiquement
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Commande confirmée et stock réservé }
+        '409': { description: Stock disponible insuffisant ou transition interdite }
+  /admin/orders/{id}/cancel:
+    post:
+      tags: [Admin Commandes & Livraisons]
+      summary: Annule une commande et libère les réservations de stock actives
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Commande annulée }
+  /admin/orders/{id}/status:
+    patch:
+      tags: [Admin Commandes & Livraisons]
+      summary: Met à jour le statut logistique selon la machine à états (delivered ne passe pas payment_status à paid)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Statut mis à jour }
+  /admin/orders/{id}/collect-payment:
+    post:
+      tags: [Admin Commandes & Livraisons]
+      summary: Enregistre l'encaissement effectif des espèces remises par le livreur
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: payment_status passé à paid }
+        '409': { description: La commande doit être delivered et non encore encaissée }
+  /admin/deliveries:
+    get:
+      tags: [Admin Commandes & Livraisons]
+      summary: Commandes en préparation, expédition et livraison
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Liste des livraisons }
+  /admin/deliveries/assign:
+    post:
+      tags: [Admin Commandes & Livraisons]
+      summary: Affecte un livreur et son numéro à une commande
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Livreur affecté }
+  /admin/delivery-zones:
+    get:
+      tags: [Admin Commandes & Livraisons]
+      summary: Zones de livraison admin
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Zones }
+    post:
+      tags: [Admin Commandes & Livraisons]
+      summary: Créer une zone de livraison
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Zone créée }
+  /admin/delivery-zones/{id}:
+    put:
+      tags: [Admin Commandes & Livraisons]
+      summary: Modifier une zone de livraison
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Zone mise à jour }
+  /admin/inventory:
+    get:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: État des stocks physiques, réservés, disponibles et journal des mouvements
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Stocks et mouvements }
+  /admin/inventory/movements:
+    post:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Ajustement manuel de stock traçable (adjustment_in / adjustment_out)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Mouvement enregistré }
+  /admin/suppliers:
+    get:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Liste des fournisseurs
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Fournisseurs }
+    post:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Ajouter un fournisseur
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Fournisseur créé }
+  /admin/suppliers/{id}:
+    put:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Modifier un fournisseur
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Fournisseur mis à jour }
+  /admin/purchases:
+    get:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Liste des commandes d'approvisionnement import
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Approvisionnements }
+    post:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Créer un approvisionnement Chine -> Abidjan
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Approvisionnement enregistré }
+  /admin/purchases/{id}/receive:
+    post:
+      tags: [Admin Stocks & Approvisionnements]
+      summary: Réceptionne l'approvisionnement, répartit les frais communs en XOF et crédite le stock
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Stock crédité et coût rendu calculé }
+  /admin/customers:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Liste des clients
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Clients }
+  /admin/customers/{id}:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Profil client et historique de commandes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Détail client }
+  /admin/reports/sales:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Rapport des ventes par jour et par zone
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Statistiques ventes }
+  /admin/reports/products:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Rapport de performance produits et rotation
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Performance produits }
+  /admin/reports/profitability:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Rapport de rentabilité réelle sur commandes encaissées
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Rentabilité réelle }
+  /admin/promotions:
+    get:
+      tags: [Admin Produits & Catégories]
+      summary: Liste des promotions
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Promotions }
+    post:
+      tags: [Admin Produits & Catégories]
+      summary: Créer une promotion
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Promotion créée }
+  /admin/promotions/{id}:
+    delete:
+      tags: [Admin Produits & Catégories]
+      summary: Supprimer une promotion
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Promotion supprimée }
+  /admin/banners:
+    get:
+      tags: [Admin Produits & Catégories]
+      summary: Liste des bannières
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Bannières }
+    post:
+      tags: [Admin Produits & Catégories]
+      summary: Créer une bannière
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Bannière créée }
+  /admin/banners/{id}:
+    put:
+      tags: [Admin Produits & Catégories]
+      summary: Modifier une bannière
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Bannière mise à jour }
+    delete:
+      tags: [Admin Produits & Catégories]
+      summary: Supprimer une bannière
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Bannière supprimée }
+  /admin/users:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Liste des utilisateurs back-office (owner / admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Utilisateurs et rôles }
+    post:
+      tags: [Admin Rapports & Sécurité]
+      summary: Ajouter un collaborateur (owner uniquement)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Collaborateur créé }
+  /admin/users/{id}/role:
+    patch:
+      tags: [Admin Rapports & Sécurité]
+      summary: Modifier le rôle RBAC d'un utilisateur (owner uniquement, auto-rétrogradation interdite)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Rôle mis à jour }
+  /admin/settings:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Paramètres boutique
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paramètres }
+    put:
+      tags: [Admin Rapports & Sécurité]
+      summary: Mettre à jour les paramètres (owner / admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paramètres enregistrés }
+  /admin/audit-logs:
+    get:
+      tags: [Admin Rapports & Sécurité]
+      summary: Journal d'audit sécurité (owner / admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Entrées d'audit }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateOrderRequest:
+      type: object
+      required: [first_name, last_name, customer_phone, delivery_zone_id, delivery_address, items]
+      properties:
+        first_name: { type: string, minLength: 2 }
+        last_name: { type: string, minLength: 2 }
+        customer_phone: { type: string, example: '0701020304' }
+        delivery_zone_id: { type: string, format: uuid }
+        delivery_address: { type: string }
+        delivery_landmark: { type: string }
+        delivery_notes: { type: string }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [product_id, quantity]
+            properties:
+              product_id: { type: string, format: uuid }
+              variant_id: { type: string, format: uuid, nullable: true }
+              quantity: { type: integer, minimum: 1, maximum: 50 }
+    OrderCreatedResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            id: { type: string }
+            order_number: { type: string }
+            status: { type: string, example: pending_confirmation }
+            payment_method: { type: string, example: cash_on_delivery }
+            payment_status: { type: string, example: unpaid }
+            subtotal_xof: { type: integer }
+            delivery_fee_xof: { type: integer }
+            total_xof: { type: integer }
+        request_id: { type: string }

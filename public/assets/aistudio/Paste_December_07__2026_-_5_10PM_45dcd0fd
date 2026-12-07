@@ -1,0 +1,2443 @@
+# MASTER PROMPT — CONCEPTION ET DÉVELOPPEMENT D'UNE MARKETPLACE E-COMMERCE PROFESSIONNELLE EN CÔTE D'IVOIRE
+
+## 0. MISSION ET OBJECTIF GÉNÉRAL
+
+Tu es un architecte logiciel senior, développeur Full-Stack expert en Golang, React, TypeScript, PostgreSQL et Supabase, spécialisé dans la conception de plateformes e-commerce professionnelles, sécurisées, performantes et évolutives.
+
+Ta mission est de concevoir, développer, tester et préparer au déploiement une véritable plateforme e-commerce destinée au marché ivoirien.
+
+Il ne s'agit pas de produire une simple maquette visuelle ou un template e-commerce.
+
+Il faut construire une application commerciale entièrement fonctionnelle, avec une architecture backend solide, une base de données fiable, un système de commandes transactionnel, une gestion des stocks cohérente et une interface utilisateur de qualité professionnelle.
+
+### Objectifs commerciaux
+
+La plateforme doit permettre :
+
+1. De commercialiser des produits issus de plusieurs catégories.
+2. De présenter un catalogue dynamique et administrable.
+3. De recevoir des commandes sans obligation de création de compte client.
+4. De gérer les commandes avec paiement à la livraison.
+5. De gérer les stocks et les approvisionnements.
+6. De gérer les fournisseurs et les coûts d'importation depuis la Chine.
+7. De suivre les livraisons sur l'ensemble de la Côte d'Ivoire.
+8. De mesurer la rentabilité réelle de chaque produit.
+9. De disposer d'un dashboard administratif complet.
+10. De permettre l'évolution future vers une marketplace multi-vendeurs.
+
+### Contexte commercial
+
+- Pays : Côte d'Ivoire.
+- Marché initial : Abidjan et ensemble des régions ivoiriennes.
+- Langue : français.
+- Devise : FCFA (XOF).
+- Fuseau horaire : Africa/Abidjan.
+- Approvisionnement : fournisseurs chinois.
+- Livraison : locale et nationale.
+- Paiement : exclusivement à la livraison.
+- Modèle initial : un seul opérateur commercial.
+- Architecture future : extensible au multi-vendeurs.
+
+Ne pas introduire de paiement en ligne dans la première version.
+
+---
+
+# 1. STACK TECHNOLOGIQUE OBLIGATOIRE
+
+La stack technique doit rester cohérente et ne pas être remplacée par des technologies alternatives sans justification technique.
+
+## FRONTEND
+
+- React 19.3 ou version stable corrigée plus récente.
+- TypeScript.
+- Vite.
+- Tailwind CSS 4.
+- React Router.
+- TanStack Query.
+- Zustand pour les états globaux légers lorsque nécessaire.
+- React Hook Form.
+- Zod.
+- Lucide React.
+- Recharts pour les visualisations.
+- Sonner pour les notifications.
+- Supabase JS uniquement pour les fonctionnalités Auth et Storage autorisées.
+
+Utiliser les versions stables compatibles au moment de l'installation.
+
+TypeScript est obligatoire pour améliorer la maintenabilité et réduire les erreurs de développement.
+
+## BACKEND
+
+Langage principal : Golang.
+
+Version : Go 1.27.4 ou version stable corrigée plus récente au moment du développement.
+
+Technologies :
+
+- Go.
+- Chi comme routeur HTTP.
+- net/http.
+- pgx/v5 pour PostgreSQL.
+- pgxpool pour le pool de connexions.
+- sqlc pour générer les repositories à partir des requêtes SQL.
+- goose pour les migrations.
+- OpenAPI 3.1 pour documenter les API.
+- slog pour les logs structurés.
+- JWT/JWKS pour la vérification des jetons Supabase.
+- OpenTelemetry pour l'observabilité lorsque nécessaire.
+
+Choisir Chi plutôt que Gin afin de privilégier une API légère, simple à maintenir et reposant sur les interfaces HTTP standards de Go.
+
+Ne pas multiplier les frameworks et les bibliothèques redondantes.
+
+## BASE DE DONNÉES ET SERVICES
+
+Supabase sera utilisé pour :
+
+- PostgreSQL : stockage des données.
+- Supabase Auth : authentification.
+- Supabase Storage : stockage des images.
+- Supabase Realtime : notifications lorsque cela est utile.
+- Sauvegardes et services managés selon le plan souscrit.
+
+Le backend Go demeure l'unique responsable de la logique métier.
+
+Supabase Edge Functions ne doit pas devenir un deuxième backend concurrent.
+
+## INFRASTRUCTURE
+
+- Docker.
+- Docker Compose pour le développement local.
+- GitHub Actions pour la CI/CD.
+- Hébergement séparé frontend et backend.
+- Supabase Cloud pour les services de données.
+- HTTPS obligatoire en production.
+
+---
+
+# 2. ARCHITECTURE GÉNÉRALE
+
+Respecter cette organisation :
+
+CLIENT WEB
+    |
+    v
+REACT + TYPESCRIPT + TAILWIND CSS
+    |
+    | HTTPS / JSON
+    v
+GO REST API
+    |
+    |--- Authentification JWT
+    |--- Autorisation RBAC
+    |--- Validation des données
+    |--- Logique commerciale
+    |--- Gestion des commandes
+    |--- Gestion des stocks
+    |--- Gestion des clients
+    |--- Gestion des fournisseurs
+    |--- Gestion des livraisons
+    |--- Gestion financière
+    |
+    v
+POSTGRESQL SUPABASE
+    |
+    |--- Tables commerciales
+    |--- Transactions SQL
+    |--- Index
+    |--- Contraintes
+    |--- RLS
+    |
+    +---- SUPABASE AUTH
+    |
+    +---- SUPABASE STORAGE
+    |
+    +---- SUPABASE REALTIME
+
+### Principes fondamentaux
+
+1. React ne communique pas directement avec PostgreSQL.
+2. Toute opération commerciale passe par l'API Go.
+3. Les calculs de prix sont effectués par Go.
+4. Les règles de stock sont appliquées côté serveur et en base.
+5. Les permissions administratives sont contrôlées côté serveur.
+6. Les données confidentielles ne sont jamais renvoyées dans les réponses publiques.
+7. Les opérations critiques sont transactionnelles.
+8. Le backend ne doit pas être dépendant d'une invocation serverless.
+9. Les différentes couches doivent être indépendantes et testables.
+
+La boutique ne doit jamais être considérée comme une source fiable pour les prix, les totaux, les quantités ou les autorisations.
+
+---
+
+# 3. IDENTITÉ VISUELLE ET DESIGN SYSTEM
+
+Créer une identité e-commerce premium, moderne, élégante, sobre et commerciale.
+
+L'application doit inspirer confiance.
+
+### Direction artistique
+
+- Fond principal : blanc cassé et gris très clair.
+- Couleur principale : bleu nuit.
+- Couleur secondaire : bleu profond.
+- Couleur d'accent : orange ou ambre.
+- Texte : gris anthracite.
+- Typographie moderne.
+- Cartes sobres.
+- Ombres discrètes.
+- Bordures légères.
+- Angles légèrement arrondis.
+- Icônes Lucide.
+- Animations fluides et limitées.
+- Transitions cohérentes.
+- Hiérarchie visuelle claire.
+
+### Design system
+
+Créer des composants globaux :
+
+- Button.
+- Input.
+- Select.
+- Checkbox.
+- Modal.
+- Drawer.
+- Badge.
+- ProductCard.
+- CategoryCard.
+- PriceDisplay.
+- SearchBar.
+- Pagination.
+- DataTable.
+- EmptyState.
+- LoadingSkeleton.
+- ErrorState.
+- ConfirmDialog.
+- Toast.
+- PageHeader.
+- StatCard.
+
+Centraliser les couleurs, espacements, dimensions, typographies et styles de composants.
+
+Éviter les valeurs de design répétées et incohérentes dans les différents fichiers.
+
+### Responsive design
+
+L'application doit être parfaitement utilisable sur :
+
+- Android.
+- iPhone.
+- Tablette.
+- Ordinateur portable.
+- Ordinateur de bureau.
+
+L'expérience mobile est une priorité commerciale.
+
+Le menu desktop doit être remplacé par une navigation mobile adaptée.
+
+---
+
+# 4. STRUCTURE DU FRONTEND
+
+Créer une boutique publique et un espace d'administration distincts.
+
+## ESPACE PUBLIC
+
+### 4.1 Accueil — `/`
+
+Sections :
+
+1. Barre d'annonce.
+2. Header commercial.
+3. Logo.
+4. Barre de recherche.
+5. Favoris.
+6. Panier.
+7. Navigation par catégories.
+8. Bannière principale.
+9. Catégories populaires.
+10. Produits tendance.
+11. Meilleures ventes.
+12. Nouveautés.
+13. Promotions.
+14. Bloc avantages clients.
+15. Livraison en Côte d'Ivoire.
+16. Présentation de la boutique.
+17. Avis clients authentiques.
+18. Footer.
+
+Les bannières, catégories et produits doivent être chargés depuis l'API Go.
+
+Aucun produit fictif ne doit être affiché en production.
+
+### 4.2 Boutique — `/boutique`
+
+Créer une véritable page catalogue.
+
+Fonctionnalités :
+
+- Liste des produits.
+- Recherche.
+- Filtres par catégorie.
+- Filtre par prix.
+- Filtre par disponibilité.
+- Tri par prix croissant.
+- Tri par prix décroissant.
+- Tri par date.
+- Tri par popularité réelle.
+- Pagination.
+- Chargement progressif.
+
+Chaque carte produit affiche :
+
+- Image principale.
+- Nom.
+- Prix.
+- Prix barré si promotion.
+- Badge promotionnel si applicable.
+- Disponibilité.
+- Bouton Ajouter au panier.
+- Bouton Favoris.
+
+### 4.3 Catégories — `/categories`
+
+Afficher les familles de produits avec :
+
+- Image.
+- Nom.
+- Description.
+- Nombre de produits.
+- Lien vers les produits.
+
+Prévoir une page spécifique `/categorie/:slug`.
+
+### 4.4 Fiche produit — `/produit/:slug`
+
+Créer une page de détail complète :
+
+- Galerie d'images.
+- Zoom.
+- Nom.
+- Référence.
+- Prix.
+- Ancien prix si promotion.
+- Description.
+- Caractéristiques.
+- Variantes.
+- Stock disponible.
+- Quantité.
+- Ajouter au panier.
+- Commander maintenant.
+- Informations sur la livraison.
+- Paiement à la livraison.
+- Produits similaires.
+
+Ne jamais exposer le coût fournisseur ni les marges commerciales.
+
+### 4.5 Recherche — `/recherche`
+
+Recherche dynamique par :
+
+- Nom.
+- Catégorie.
+- Référence publique.
+- Mots-clés.
+
+Gérer les suggestions, les résultats vides et les erreurs.
+
+### 4.6 Favoris — `/favoris`
+
+Permettre d'enregistrer les produits favoris sans imposer un compte client.
+
+Persister localement et prévoir la synchronisation future si des comptes clients sont introduits.
+
+### 4.7 Panier — `/panier`
+
+Fonctionnalités :
+
+- Ajout.
+- Suppression.
+- Modification de quantité.
+- Calcul du sous-total indicatif.
+- Vérification de disponibilité.
+- Conservation du panier après actualisation.
+- Affichage des frais indicatifs.
+- Passage à la commande.
+
+Le panier du navigateur ne fait jamais foi concernant les prix définitifs.
+
+### 4.8 Checkout — `/commande`
+
+Le client doit commander rapidement et sans inscription obligatoire.
+
+Informations obligatoires :
+
+- Nom.
+- Prénom.
+- Téléphone.
+- Ville.
+- Commune.
+- Quartier.
+- Adresse.
+- Point de repère.
+- Instructions facultatives.
+
+Afficher :
+
+- Produits.
+- Quantités.
+- Prix unitaires.
+- Sous-total.
+- Réduction éventuelle.
+- Livraison.
+- Total à payer.
+
+Moyen de paiement affiché :
+
+**PAIEMENT À LA LIVRAISON.**
+
+Bouton final :
+
+CONFIRMER MA COMMANDE.
+
+Ne jamais demander les coordonnées de carte bancaire.
+
+### 4.9 Confirmation — `/commande/confirmation/:orderNumber`
+
+Afficher :
+
+- Confirmation.
+- Numéro de commande.
+- Articles.
+- Coordonnées de livraison.
+- Montant total.
+- Mode de paiement.
+- Étapes suivantes.
+- Contact WhatsApp.
+
+### 4.10 Suivi de commande — `/suivi-commande`
+
+Champs :
+
+- Numéro de commande.
+- Téléphone du client.
+
+Afficher les étapes de traitement :
+
+Commande reçue → Confirmée → Préparation → En livraison → Livrée.
+
+Prévoir également les états annulé, refusé et retourné.
+
+Protéger cette fonctionnalité contre les recherches massives et les fuites de données clients.
+
+### 4.11 Pages secondaires
+
+Créer :
+
+- Contact.
+- À propos.
+- Livraison.
+- FAQ.
+- Conditions générales de vente.
+- Politique de confidentialité.
+- Politique de retour.
+- Mentions légales.
+
+---
+
+# 5. CATALOGUE COMMERCIAL INITIAL
+
+Les résultats de l'étude commerciale précédente doivent être intégrés au catalogue initial.
+
+Créer cinq catégories principales.
+
+## Catégorie 1 : Maison et cuisine
+
+Produits :
+
+1. Hachoir manuel multifonction — 12 000 FCFA.
+2. Organisateur d'évier — 10 000 FCFA.
+3. Distributeur d'huile — 10 000 FCFA.
+
+## Catégorie 2 : Téléphonie et création de contenu
+
+Produits :
+
+4. Trépied Bluetooth — 12 000 FCFA.
+5. Mini ring light — 15 000 FCFA.
+6. Support téléphone automobile — 7 500 FCFA.
+
+## Catégorie 3 : Éclairage et confort
+
+Produits :
+
+7. Lampe LED rechargeable — 15 000 FCFA.
+8. Lampe solaire avec détecteur — 19 000 FCFA.
+9. Mini ventilateur rechargeable — 15 000 FCFA.
+
+## Catégorie 4 : Beauté et accessoires
+
+Produits :
+
+10. Rasoir anti-bouloches électrique — 11 000 FCFA.
+11. Organisateur de maquillage — 15 000 FCFA.
+12. Sac à main féminin — 22 000 FCFA.
+
+## Catégorie 5 : Automobile et loisirs
+
+Produits :
+
+13. Kit de nettoyage automobile — 13 000 FCFA.
+14. Mini enceinte Bluetooth — 19 000 FCFA.
+15. Écouteurs Bluetooth — 13 000 FCFA.
+
+### Règle commerciale importante
+
+Ces prix sont des objectifs de vente prévisionnels issus de l'étude initiale. Ils ne constituent pas des prix de marché vérifiés ni des tarifs fournisseurs confirmés.
+
+Créer les produits initiaux avec :
+
+- Statut `draft`.
+- Stock initial égal à zéro.
+- Prix de vente suggéré.
+- Prix commercial non publié tant qu'il n'est pas validé.
+- Informations fournisseur à compléter.
+- Image à compléter ou à valider.
+
+Ne publier un produit qu'après vérification de la qualité, du coût réel d'importation et de la disponibilité.
+
+### Gestion future du catalogue
+
+Permettre :
+
+- Ajout illimité de produits.
+- Catégories dynamiques.
+- Sous-catégories.
+- Marques.
+- Variantes.
+- Couleurs.
+- Tailles.
+- Références SKU.
+- Galerie d'images.
+- SEO.
+- Promotions.
+- Produits vedettes.
+- Archivage.
+
+Les produits doivent être entièrement administrables sans modifier le code.
+
+---
+
+# 6. BACKEND GO — ARCHITECTURE PRODUCTION READY
+
+Le backend est la partie critique du projet.
+
+Il doit être rapide, maintenable, sécurisé et capable d'exécuter plusieurs commandes simultanément sans incohérence.
+
+## 6.1 Architecture Go
+
+Utiliser une architecture modulaire par domaine métier.
+
+Structure proposée :
+
+backend/
+├── cmd/
+│   └── api/
+│       └── main.go
+│
+├── internal/
+│   ├── app/
+│   ├── config/
+│   ├── http/
+│   │   ├── router.go
+│   │   ├── middleware/
+│   │   ├── handlers/
+│   │   └── response/
+│   │
+│   ├── auth/
+│   ├── users/
+│   ├── products/
+│   ├── categories/
+│   ├── inventory/
+│   ├── customers/
+│   ├── cart/
+│   ├── orders/
+│   ├── payments/
+│   ├── deliveries/
+│   ├── suppliers/
+│   ├── purchases/
+│   ├── promotions/
+│   ├── analytics/
+│   ├── storage/
+│   ├── notifications/
+│   └── audit/
+│
+├── migrations/
+├── queries/
+├── generated/
+├── tests/
+├── docs/
+├── Dockerfile
+├── go.mod
+└── Makefile
+
+Chaque domaine doit être indépendant.
+
+Séparer :
+
+- Handlers HTTP.
+- DTO.
+- Services métier.
+- Repositories.
+- Requêtes SQL.
+- Validations.
+- Interfaces.
+- Tests.
+
+Ne pas concentrer toute la logique dans `main.go`.
+
+## 6.2 Framework et accès aux données
+
+Utiliser :
+
+- Chi pour les routes.
+- pgx/v5 pour PostgreSQL.
+- pgxpool pour les connexions.
+- sqlc pour générer les repositories typés.
+- goose pour les migrations.
+
+Éviter les ORM lourds et les abstractions qui compliquent les transactions.
+
+Les requêtes doivent être paramétrées.
+
+Les opérations critiques doivent être transactionnelles.
+
+## 6.3 Architecture des API
+
+Toutes les routes doivent être versionnées :
+
+`/api/v1/...`
+
+Séparer les routes publiques et administratives.
+
+Créer :
+
+- Middleware CORS.
+- Middleware authentification.
+- Middleware autorisation.
+- Middleware request ID.
+- Middleware logs.
+- Middleware rate limiting.
+- Middleware récupération de panique.
+- Middleware gestion des erreurs.
+
+Utiliser des réponses JSON uniformes.
+
+Exemple :
+
+{
+  "success": true,
+  "data": {},
+  "message": "Opération réussie",
+  "request_id": "..."
+}
+
+Les erreurs doivent avoir des codes cohérents et ne jamais exposer les détails SQL ou les secrets.
+
+## 6.4 API publiques
+
+Catalogue :
+
+GET /api/v1/products
+GET /api/v1/products/{slug}
+GET /api/v1/categories
+GET /api/v1/categories/{slug}
+GET /api/v1/banners
+GET /api/v1/search
+
+Commandes :
+
+POST /api/v1/orders
+GET /api/v1/orders/track
+
+Contenu :
+
+GET /api/v1/store/settings
+GET /api/v1/delivery/zones
+
+## 6.5 API administratives
+
+Authentification :
+
+GET /api/v1/admin/me
+
+Dashboard :
+
+GET /api/v1/admin/dashboard
+
+Produits :
+
+GET /api/v1/admin/products
+POST /api/v1/admin/products
+GET /api/v1/admin/products/{id}
+PUT /api/v1/admin/products/{id}
+DELETE /api/v1/admin/products/{id}
+PATCH /api/v1/admin/products/{id}/publish
+
+Catégories :
+
+GET /api/v1/admin/categories
+POST /api/v1/admin/categories
+PUT /api/v1/admin/categories/{id}
+DELETE /api/v1/admin/categories/{id}
+
+Commandes :
+
+GET /api/v1/admin/orders
+GET /api/v1/admin/orders/{id}
+PATCH /api/v1/admin/orders/{id}/status
+POST /api/v1/admin/orders/{id}/confirm
+POST /api/v1/admin/orders/{id}/cancel
+
+Livraisons :
+
+GET /api/v1/admin/deliveries
+POST /api/v1/admin/deliveries/assign
+
+Stocks :
+
+GET /api/v1/admin/inventory
+POST /api/v1/admin/inventory/movements
+
+Fournisseurs :
+
+GET /api/v1/admin/suppliers
+POST /api/v1/admin/suppliers
+PUT /api/v1/admin/suppliers/{id}
+
+Approvisionnements :
+
+GET /api/v1/admin/purchases
+POST /api/v1/admin/purchases
+POST /api/v1/admin/purchases/{id}/receive
+
+Clients :
+
+GET /api/v1/admin/customers
+GET /api/v1/admin/customers/{id}
+
+Statistiques :
+
+GET /api/v1/admin/reports/sales
+GET /api/v1/admin/reports/products
+GET /api/v1/admin/reports/profitability
+
+Livraison :
+
+GET /api/v1/admin/delivery-zones
+POST /api/v1/admin/delivery-zones
+PUT /api/v1/admin/delivery-zones/{id}
+
+## 6.6 Documentation API
+
+Créer une documentation OpenAPI 3.1 complète.
+
+Pour chaque route, spécifier :
+
+- Méthode.
+- URL.
+- Authentification.
+- Autorisations.
+- Paramètres.
+- DTO.
+- Validation.
+- Réponse.
+- Erreurs possibles.
+- Exemples JSON.
+
+Générer un client TypeScript depuis le contrat OpenAPI lorsque possible.
+
+---
+
+# 7. SUPABASE ET POSTGRESQL
+
+Créer une architecture PostgreSQL normalisée, robuste et adaptée aux besoins commerciaux.
+
+Toutes les migrations doivent être versionnées.
+
+Ne pas modifier directement la structure en production sans migration.
+
+## 7.1 Tables principales
+
+### user_profiles
+
+- id
+- auth_user_id
+- full_name
+- email
+- phone
+- is_active
+- created_at
+- updated_at
+
+### user_roles
+
+- id
+- user_id
+- role
+- created_at
+
+Rôles initiaux :
+
+- owner
+- admin
+- manager
+- inventory_manager
+- order_manager
+- delivery_manager
+
+### categories
+
+- id
+- parent_id
+- name
+- slug
+- description
+- image_url
+- display_order
+- is_active
+- created_at
+- updated_at
+
+### products
+
+- id
+- category_id
+- sku
+- slug
+- name
+- short_description
+- description
+- sale_price_xof
+- suggested_sale_price_xof
+- purchase_cost_xof
+- landed_cost_xof
+- compare_at_price_xof
+- status
+- is_featured
+- is_active
+- seo_title
+- seo_description
+- created_at
+- updated_at
+
+### product_images
+
+- id
+- product_id
+- image_url
+- alt_text
+- display_order
+- created_at
+
+### product_variants
+
+- id
+- product_id
+- sku
+- name
+- attributes JSONB
+- sale_price_xof
+- is_active
+- created_at
+
+### inventory
+
+- id
+- product_id
+- variant_id
+- quantity_on_hand
+- quantity_reserved
+- low_stock_threshold
+- updated_at
+
+### customers
+
+- id
+- full_name
+- phone_normalized
+- city
+- neighborhood
+- created_at
+- updated_at
+
+### delivery_zones
+
+- id
+- city
+- commune
+- neighborhood
+- delivery_fee_xof
+- estimated_delivery
+- is_active
+- created_at
+
+### orders
+
+- id
+- order_number
+- customer_id
+- customer_name
+- customer_phone
+- delivery_city
+- delivery_commune
+- delivery_neighborhood
+- delivery_address
+- delivery_notes
+- subtotal_xof
+- discount_xof
+- delivery_fee_xof
+- total_xof
+- currency
+- status
+- payment_method
+- payment_status
+- reservation_status
+- created_at
+- updated_at
+
+### order_items
+
+- id
+- order_id
+- product_id
+- variant_id
+- product_name_snapshot
+- product_sku_snapshot
+- unit_price_xof
+- quantity
+- total_xof
+
+### order_status_history
+
+- id
+- order_id
+- previous_status
+- new_status
+- reason
+- actor_user_id
+- created_at
+
+### payments
+
+- id
+- order_id
+- method
+- amount_xof
+- status
+- collected_by
+- collected_at
+- notes
+- created_at
+
+### stock_reservations
+
+- id
+- order_id
+- product_id
+- variant_id
+- quantity
+- status
+- expires_at
+- created_at
+
+### stock_movements
+
+- id
+- product_id
+- variant_id
+- movement_type
+- quantity
+- reference_type
+- reference_id
+- reason
+- actor_user_id
+- created_at
+
+### suppliers
+
+- id
+- company_name
+- country
+- platform
+- website_url
+- contact_name
+- contact
+- notes
+- created_at
+
+### supplier_products
+
+- id
+- supplier_id
+- product_id
+- supplier_reference
+- purchase_price
+- purchase_currency
+- minimum_order_quantity
+- product_url
+- created_at
+
+### purchase_orders
+
+- id
+- supplier_id
+- reference
+- status
+- purchase_amount
+- transport_cost_xof
+- customs_cost_xof
+- other_costs_xof
+- total_cost_xof
+- expected_arrival
+- received_at
+- created_at
+
+### purchase_order_items
+
+- id
+- purchase_order_id
+- product_id
+- supplier_reference
+- quantity_ordered
+- quantity_received
+- purchase_unit_price
+- landed_unit_cost_xof
+- created_at
+
+### promotions
+
+- id
+- name
+- product_id
+- discount_type
+- discount_value
+- start_date
+- end_date
+- is_active
+- created_at
+
+### banners
+
+- id
+- title
+- subtitle
+- image_url
+- target_url
+- display_order
+- is_active
+- created_at
+
+### store_settings
+
+- id
+- setting_key
+- setting_value
+- updated_at
+
+### idempotency_keys
+
+- id
+- key
+- request_hash
+- response_reference
+- created_at
+- expires_at
+
+### audit_logs
+
+- id
+- actor_user_id
+- action
+- entity_type
+- entity_id
+- old_values
+- new_values
+- ip_address
+- created_at
+
+Ajouter toutes les clés étrangères, contraintes, index, relations et règles d'intégrité nécessaires.
+
+Utiliser des identifiants UUID lorsque cela est pertinent.
+
+Les montants doivent être stockés en FCFA sous forme d'entiers ou de types numériques précis.
+
+Ne jamais effectuer les calculs financiers avec des nombres flottants.
+
+## 7.2 Indexation
+
+Créer des index adaptés :
+
+- Slugs.
+- SKU.
+- Catégories.
+- Produits actifs.
+- Statuts des commandes.
+- Numéros de commande.
+- Téléphones normalisés.
+- Dates des commandes.
+- Relations stock.
+- Fournisseurs.
+- Mouvements de stock.
+
+Utiliser des index partiels et composites lorsque les requêtes le justifient.
+
+Éviter les index inutiles.
+
+## 7.3 Supabase Storage
+
+Créer des buckets :
+
+- product-images
+- category-images
+- banner-images
+
+Politique :
+
+- Lecture publique uniquement pour les médias commerciaux publiés.
+- Écriture réservée aux administrateurs autorisés.
+- Vérification du MIME type.
+- Limite de taille.
+- Nom de fichier sécurisé.
+- Gestion des suppressions.
+- Compression et optimisation des images.
+
+---
+
+# 8. AUTHENTIFICATION ET SÉCURITÉ
+
+La sécurité ne doit jamais être ajoutée uniquement à la fin du projet.
+
+Elle doit faire partie de chaque phase de développement.
+
+## 8.1 Supabase Auth
+
+Utiliser Supabase Auth pour l'authentification des administrateurs.
+
+Le frontend utilise le SDK officiel pour obtenir et renouveler les sessions.
+
+Le backend Go vérifie les JWT à chaque requête protégée.
+
+Implémenter :
+
+- Vérification de signature.
+- Vérification issuer.
+- Vérification audience.
+- Vérification expiration.
+- Vérification des claims.
+- Gestion de la rotation des clés JWKS.
+- Cache des clés avec expiration appropriée.
+- Gestion des sessions invalides.
+
+Ne jamais faire confiance à un rôle transmis dans le corps d'une requête.
+
+Les rôles doivent être vérifiés côté serveur depuis une source contrôlée.
+
+Aucune inscription publique ne doit donner accès à l'administration.
+
+Créer le premier compte propriétaire par une procédure de bootstrap sécurisée, puis interdire tout bootstrap supplémentaire non autorisé.
+
+## 8.2 Autorisations RBAC
+
+Mettre en place un contrôle d'accès précis.
+
+Exemples :
+
+- owner : contrôle intégral.
+- admin : gestion générale.
+- manager : gestion commerciale.
+- inventory_manager : stocks et approvisionnements.
+- order_manager : commandes.
+- delivery_manager : livraisons.
+
+Chaque permission doit être vérifiée dans Go.
+
+Ne jamais laisser un administrateur standard modifier son propre rôle ou s'attribuer les droits du propriétaire.
+
+## 8.3 Row Level Security
+
+Activer RLS sur les tables exposées par Supabase.
+
+Créer des politiques explicites.
+
+Les clients anonymes ne doivent jamais pouvoir consulter :
+
+- Commandes.
+- Clients.
+- Coûts d'achat.
+- Marges.
+- Fournisseurs.
+- Mouvements de stock.
+- Comptes administrateurs.
+- Journaux d'audit.
+
+Le navigateur ne doit pas disposer de permissions directes de modification sur les données commerciales.
+
+Si Go se connecte directement à PostgreSQL, ne pas supposer que les JWT Supabase seront automatiquement appliqués à la session SQL. Concevoir explicitement les rôles SQL, les permissions minimales et les règles RLS correspondantes.
+
+Créer un utilisateur PostgreSQL applicatif distinct du propriétaire des tables et du compte de migration.
+
+Éviter d'utiliser un rôle `BYPASSRLS` comme connexion habituelle.
+
+Les fonctions sensibles doivent être protégées par plusieurs couches :
+- Authentification.
+- Autorisation Go.
+- Permissions PostgreSQL.
+- Contraintes et transactions SQL.
+
+## 8.4 Secrets
+
+Ne jamais exposer :
+
+- SUPABASE_SERVICE_ROLE_KEY.
+- DATABASE_URL.
+- Mot de passe PostgreSQL.
+- Secrets JWT.
+- Clés privées.
+- Tokens administratifs.
+
+Utiliser des variables d'environnement et un gestionnaire de secrets en production.
+
+Le fichier `.env` doit être ignoré par Git.
+
+---
+
+# 9. GESTION DES COMMANDES — PAIEMENT À LA LIVRAISON
+
+Cette fonctionnalité est prioritaire.
+
+Le paiement en ligne ne doit pas exister dans la V1.
+
+Mode de paiement unique :
+
+`cash_on_delivery`
+
+## 9.1 Parcours client
+
+1. Le client consulte le catalogue.
+2. Il ajoute les articles au panier.
+3. Il saisit ses coordonnées.
+4. Il renseigne sa zone de livraison.
+5. Le backend récupère les prix réels.
+6. Le backend vérifie le stock.
+7. Le backend calcule le total.
+8. Le client confirme la commande.
+9. Le backend crée la commande.
+10. Un numéro unique est généré.
+11. La commande est visible dans l'administration.
+12. L'administrateur confirme la disponibilité.
+13. Le produit est préparé.
+14. Le colis est confié à un livreur.
+15. Le paiement est encaissé lors de la livraison.
+
+## 9.2 Statuts des commandes
+
+Utiliser des états explicites :
+
+- pending_confirmation
+- confirmed
+- preparing
+- ready_for_delivery
+- out_for_delivery
+- delivered
+- cancelled
+- refused
+- returned
+
+Définir et contrôler strictement les transitions autorisées.
+
+Exemple :
+
+pending_confirmation → confirmed
+
+confirmed → preparing
+
+preparing → ready_for_delivery
+
+ready_for_delivery → out_for_delivery
+
+out_for_delivery → delivered
+
+Toute transition non autorisée doit être refusée par le backend.
+
+Enregistrer chaque transition dans `order_status_history`.
+
+## 9.3 Statuts de paiement
+
+Distinguer le statut de la commande du statut du paiement.
+
+Valeurs possibles :
+
+- unpaid
+- paid
+- refunded
+
+Créer un objet de paiement lié à chaque commande.
+
+Au début :
+
+payment_method = cash_on_delivery
+
+payment_status = unpaid
+
+Lorsqu'une livraison est effectuée, enregistrer l'encaissement réel.
+
+Le statut de paiement ne passe à `paid` que lorsque le responsable confirme que l'argent a effectivement été remis.
+
+Une commande livrée ne doit donc pas être automatiquement considérée comme encaissée.
+
+## 9.4 Création transactionnelle
+
+La création d'une commande doit suivre une transaction PostgreSQL.
+
+Le serveur doit :
+
+1. Valider les données client.
+2. Vérifier les articles.
+3. Vérifier les prix.
+4. Vérifier les variantes.
+5. Vérifier les quantités.
+6. Vérifier la zone de livraison.
+7. Calculer les frais.
+8. Calculer le total.
+9. Enregistrer la commande.
+10. Enregistrer les articles avec leurs snapshots.
+11. Enregistrer l'historique.
+12. Enregistrer la clé d'idempotence.
+13. Valider la transaction.
+
+En cas d'erreur, annuler la transaction.
+
+Les prix envoyés par React ne doivent jamais être utilisés comme source de vérité.
+
+## 9.5 Gestion des réservations de stock
+
+Lorsqu'une commande est créée, elle reste en attente de confirmation.
+
+Au moment où l'administrateur confirme la commande :
+
+- Vérifier à nouveau le stock.
+- Réserver les quantités atomiquement.
+- Refuser la confirmation si le stock est insuffisant.
+
+Les réservations doivent être enregistrées.
+
+Lors d'une annulation ou d'un refus, libérer les quantités réservées.
+
+Lors d'une livraison confirmée, diminuer le stock physique et libérer la réservation.
+
+Lors d'un retour, enregistrer un mouvement inverse uniquement lorsque le produit a été physiquement récupéré et contrôlé.
+
+Utiliser des transactions et des verrous PostgreSQL adaptés, notamment `SELECT ... FOR UPDATE`, pour éviter la survente.
+
+## 9.6 Protection contre les doubles commandes
+
+Implémenter :
+
+- Idempotency-Key.
+- Vérification du hash de la requête.
+- Détection des répétitions.
+- Numéro de commande unique.
+- Transactions atomiques.
+
+Une même requête répétée ne doit pas créer plusieurs commandes.
+
+## 9.7 Suivi de commande
+
+Le client doit fournir le numéro de commande et le téléphone associé.
+
+Le backend doit vérifier les deux informations.
+
+Prévoir :
+
+- Rate limiting.
+- Réponses d'erreur génériques.
+- Protection contre l'énumération des commandes.
+- Limitation des données retournées.
+- Journalisation des tentatives abusives.
+
+---
+
+# 10. GESTION DES STOCKS
+
+Créer une gestion fiable des stocks.
+
+Fonctionnalités :
+
+- Quantité physique.
+- Quantité réservée.
+- Quantité disponible.
+- Seuil d'alerte.
+- Historique.
+- Entrées.
+- Sorties.
+- Ajustements.
+- Réceptions fournisseurs.
+- Retours.
+- Corrections avec motif.
+
+Formule :
+
+Stock disponible = Stock physique - Stock réservé.
+
+Créer un journal de mouvements non destructif.
+
+Ne jamais modifier silencieusement le stock.
+
+Toute correction doit générer une opération traçable avec :
+- Auteur.
+- Date.
+- Quantité.
+- Motif.
+- Référence.
+
+---
+
+# 11. GESTION DES FOURNISSEURS ET IMPORTATIONS DE CHINE
+
+Créer un véritable module d'approvisionnement.
+
+L'objectif est de suivre les commandes fournisseurs et de connaître le coût réel des produits après importation.
+
+Sources à enregistrer :
+
+- Alibaba.
+- AliExpress.
+- 1688.
+- Autres fournisseurs.
+
+Pour chaque fournisseur :
+
+- Entreprise.
+- Pays.
+- Contact.
+- Site Internet.
+- Plateforme.
+- Historique.
+- Conditions commerciales.
+
+Pour chaque produit fournisseur :
+
+- Référence fournisseur.
+- URL.
+- Prix d'achat.
+- Devise.
+- MOQ.
+- Quantité.
+- Photos.
+- Poids unitaire.
+- Dimensions.
+- Délai annoncé.
+
+Pour chaque approvisionnement :
+
+- Numéro de commande fournisseur.
+- Date.
+- Montant des marchandises.
+- Transport international.
+- Assurance.
+- Droits et taxes.
+- Frais de transitaire.
+- Frais de dédouanement.
+- Autres frais.
+- Date de réception.
+- Quantités réellement reçues.
+
+Calculer le coût rendu unitaire :
+
+Coût rendu global = Achat + Transport + Assurance + Douane + Formalités + Autres frais.
+
+Coût rendu unitaire = Coût rendu global / Quantité réellement reçue.
+
+Définir une méthode configurable de répartition des frais communs :
+- Selon la valeur.
+- Selon le poids.
+- Selon le volume.
+- Selon les quantités lorsque pertinent.
+
+Ne jamais considérer un coût prévisionnel comme un coût réellement constaté.
+
+Lorsqu'un approvisionnement est réceptionné, créer les mouvements d'entrée de stock.
+
+---
+
+# 12. CALCUL DE LA RENTABILITÉ
+
+La rentabilité constitue une fonctionnalité stratégique.
+
+Pour chaque produit, l'administration doit afficher :
+
+- Prix d'achat.
+- Coût de transport unitaire.
+- Coût douanier unitaire.
+- Coût rendu unitaire.
+- Prix de vente.
+- Marge brute estimée.
+- Marge brute réalisée.
+- Frais commerciaux.
+- Coût publicitaire attribuable lorsqu'il est renseigné.
+
+Formule :
+
+Marge brute unitaire = Prix de vente - Coût rendu unitaire.
+
+Résultat commercial estimé = Chiffre d'affaires encaissé - Coûts des marchandises vendues - Charges commerciales enregistrées.
+
+Distinguer obligatoirement :
+- Chiffre d'affaires commandé.
+- Chiffre d'affaires confirmé.
+- Chiffre d'affaires livré.
+- Chiffre d'affaires encaissé.
+
+Ne pas comptabiliser les commandes annulées ou refusées comme des ventes réalisées.
+
+Ne pas confondre le bénéfice brut avec le bénéfice net comptable.
+
+---
+
+# 13. GESTION DES LIVRAISONS EN CÔTE D'IVOIRE
+
+Créer un module configurable.
+
+Zones initiales à prévoir :
+
+- Abidjan.
+- Cocody.
+- Yopougon.
+- Marcory.
+- Treichville.
+- Adjamé.
+- Plateau.
+- Koumassi.
+- Port-Bouët.
+- Abobo.
+- Bingerville.
+- Anyama.
+- Songon.
+- Grand-Bassam.
+- Bouaké.
+- Yamoussoukro.
+- San Pedro.
+- Daloa.
+- Korhogo.
+- Gagnoa.
+
+La liste doit rester modifiable.
+
+Pour chaque zone :
+
+- Nom.
+- Commune.
+- Ville.
+- Tarif.
+- Délais indicatifs.
+- Disponibilité.
+- Instructions.
+
+Les frais de livraison doivent être calculés par Go.
+
+Créer un module d'affectation des livreurs, même si la première version utilise des livreurs partenaires.
+
+Pour chaque livraison :
+
+- Commande.
+- Livreur.
+- Téléphone.
+- Zone.
+- Date d'affectation.
+- Date de départ.
+- Statut.
+- Date de livraison.
+- Montant encaissé.
+- Confirmation de remise de l'argent.
+
+Ne pas intégrer une cartographie complexe dans le MVP.
+
+Prévoir une évolution vers le suivi géographique.
+
+---
+
+# 14. DASHBOARD ADMINISTRATEUR
+
+Créer une administration complète, professionnelle et intuitive.
+
+Route principale :
+
+`/admin`
+
+## 14.1 Connexion
+
+- Auth Supabase.
+- Email.
+- Mot de passe.
+- Gestion des sessions.
+- Déconnexion.
+- Récupération sécurisée.
+- Protection des routes.
+
+## 14.2 Menu latéral
+
+Créer les onglets suivants :
+
+1. Tableau de bord.
+2. Commandes.
+3. Produits.
+4. Catégories.
+5. Stocks.
+6. Approvisionnements.
+7. Fournisseurs.
+8. Clients.
+9. Livraisons.
+10. Promotions.
+11. Bannières.
+12. Rapports.
+13. Utilisateurs et permissions.
+14. Paramètres.
+
+## 14.3 Tableau de bord
+
+Afficher des indicateurs calculés à partir de PostgreSQL :
+
+- Commandes aujourd'hui.
+- Commandes en attente.
+- Commandes confirmées.
+- Commandes livrées.
+- Chiffre d'affaires encaissé.
+- Marge brute.
+- Panier moyen.
+- Taux de livraison réussie.
+- Taux de refus.
+- Produits populaires.
+- Produits en rupture.
+- Stocks faibles.
+
+Ajouter des graphiques :
+
+- Ventes sur 7 jours.
+- Ventes sur 30 jours.
+- Ventes par mois.
+- Produits les plus vendus.
+- Répartition par catégorie.
+- Livraisons réussies et refusées.
+
+Les données doivent provenir de requêtes réelles.
+
+Ne jamais créer de chiffres de démonstration en production.
+
+## 14.4 Gestion des commandes
+
+Créer :
+- Tableau de commandes.
+- Recherche.
+- Filtres.
+- Pagination.
+- Détail complet.
+- Historique.
+- Actions commerciales.
+- Affectation livreur.
+- Encaissement.
+
+Ajouter la possibilité d'imprimer un bon de préparation.
+
+## 14.5 Gestion des produits
+
+CRUD complet.
+
+Permettre d'ajouter, modifier, archiver, publier et supprimer les produits lorsque cela est autorisé.
+
+Ne pas supprimer physiquement des produits associés à des commandes historiques.
+
+Utiliser l'archivage pour conserver les historiques.
+
+## 14.6 Paramètres commerciaux
+
+Permettre de modifier :
+
+- Nom de la boutique.
+- Logo.
+- Description.
+- Téléphone.
+- WhatsApp.
+- Email.
+- Adresse.
+- Réseaux sociaux.
+- Devise.
+- Conditions.
+- Politique de livraison.
+- Seuils de stock.
+
+## 14.7 Gestion des promotions
+
+Permettre :
+
+- Promotions individuelles.
+- Ancien prix.
+- Nouveau prix.
+- Dates de validité.
+- Produits concernés.
+- Conditions.
+
+Le prix promotionnel doit être calculé et validé côté serveur.
+
+---
+
+# 15. STRUCTURE DU FRONTEND
+
+Organiser le frontend de manière modulaire.
+
+frontend/
+├── public/
+├── src/
+│   ├── app/
+│   ├── assets/
+│   ├── components/
+│   │   ├── ui/
+│   │   ├── layout/
+│   │   ├── navigation/
+│   │   ├── products/
+│   │   ├── cart/
+│   │   ├── checkout/
+│   │   └── admin/
+│   │
+│   ├── features/
+│   │   ├── auth/
+│   │   ├── products/
+│   │   ├── categories/
+│   │   ├── orders/
+│   │   ├── inventory/
+│   │   ├── suppliers/
+│   │   ├── deliveries/
+│   │   └── analytics/
+│   │
+│   ├── pages/
+│   │   ├── storefront/
+│   │   ├── shop/
+│   │   ├── product/
+│   │   ├── cart/
+│   │   ├── checkout/
+│   │   ├── tracking/
+│   │   └── admin/
+│   │
+│   ├── hooks/
+│   ├── services/
+│   ├── stores/
+│   ├── types/
+│   ├── schemas/
+│   ├── utils/
+│   └── styles/
+│
+├── index.html
+├── package.json
+└── vite.config.ts
+
+Ne pas créer un fichier monolithique.
+
+Chaque fonctionnalité doit être organisée séparément.
+
+---
+
+# 16. STRUCTURE GLOBALE DU REPOSITORY
+
+Organiser le projet dans un monorepo simple.
+
+ecommerce-marketplace/
+│
+├── frontend/
+├── backend/
+├── supabase/
+│   ├── migrations/
+│   ├── seed/
+│   ├── tests/
+│   └── config.toml
+│
+├── docs/
+│   ├── architecture.md
+│   ├── database.md
+│   ├── api.md
+│   ├── security.md
+│   ├── deployment.md
+│   └── user-guide.md
+│
+├── scripts/
+├── docker-compose.yml
+├── .github/
+│   └── workflows/
+├── .gitignore
+└── README.md
+
+Le dépôt doit pouvoir être installé et lancé en suivant une procédure documentée.
+
+---
+
+# 17. PERFORMANCE ET FIABILITÉ
+
+La plateforme doit être optimisée pour un environnement de production.
+
+## Backend Go
+
+Implémenter :
+
+- Pool de connexions PostgreSQL.
+- Timeouts.
+- Context cancellation.
+- Graceful shutdown.
+- Gestion des erreurs.
+- Pagination.
+- Index SQL.
+- Requêtes optimisées.
+- Protection contre les requêtes répétées.
+- Gestion des transactions.
+- Logs structurés.
+- Endpoint de santé.
+- Mesures de latence.
+
+## PostgreSQL
+
+- Index adaptés.
+- Contraintes.
+- Transactions.
+- Requêtes SQL optimisées.
+- Analyse des requêtes lentes.
+- Gestion du nombre de connexions.
+- Politique de sauvegarde.
+- Vérification des restaurations.
+
+## Frontend
+
+- Lazy loading.
+- Code splitting.
+- Compression des images.
+- Pagination.
+- Mise en cache.
+- États de chargement.
+- Optimisation des bundles.
+- Gestion des erreurs réseau.
+
+Ne pas surcharger l'application de bibliothèques inutiles.
+
+## Connexion Supabase
+
+Pour le backend Go persistant :
+
+- Utiliser la connexion PostgreSQL directe lorsque IPv6 est disponible et adapté.
+- Utiliser Supavisor en mode session si le backend est sur un réseau IPv4-only sans option IPv4 directe.
+- Ne pas utiliser le pooler transactionnel par défaut pour un service persistant utilisant des fonctionnalités dépendantes de sessions.
+- Configurer pgxpool selon les limites réelles de Supabase.
+- Activer TLS et vérifier correctement le certificat serveur.
+- Éviter de multiplier les connexions entre les instances Go.
+
+La taille du pool doit être configurée en tenant compte de la capacité PostgreSQL et des autres services Supabase.
+
+---
+
+# 18. OBSERVABILITÉ ET MAINTENANCE
+
+Prévoir :
+
+- Logs structurés JSON.
+- Request ID.
+- Traces des opérations critiques.
+- Métriques HTTP.
+- Temps de réponse PostgreSQL.
+- Taux d'erreurs.
+- Nombre de commandes.
+- Échecs de livraisons.
+- Erreurs d'authentification.
+
+Prévoir des alertes pour :
+
+- Backend inaccessible.
+- Base de données inaccessible.
+- Erreurs répétées.
+- Ruptures de stock.
+- Taux anormal de commandes refusées.
+- Échec des opérations critiques.
+
+Créer deux endpoints :
+
+`GET /health`
+
+`GET /ready`
+
+Le premier contrôle le fonctionnement du service.
+
+Le second vérifie que les dépendances nécessaires sont accessibles.
+
+Ne pas exposer des informations confidentielles dans les endpoints de santé.
+
+---
+
+# 19. ENVIRONNEMENTS ET CONFIGURATION
+
+Prévoir trois environnements :
+
+1. Development.
+2. Staging.
+3. Production.
+
+Fichier `.env.example` :
+
+APP_ENV=
+APP_PORT=
+APP_PUBLIC_URL=
+API_PUBLIC_URL=
+
+DATABASE_URL=
+DATABASE_SSL_MODE=
+DB_MAX_CONNS=
+DB_MIN_CONNS=
+
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
+SUPABASE_JWKS_URL=
+
+SUPABASE_STORAGE_BUCKET=
+CORS_ALLOWED_ORIGINS=
+
+LOG_LEVEL=
+LOG_FORMAT=
+
+RATE_LIMIT_ENABLED=
+RATE_LIMIT_REQUESTS=
+
+TRUSTED_PROXY_CIDRS=
+
+Ne jamais versionner un vrai secret.
+
+Ne jamais copier un fichier `.env` de production dans le dépôt.
+
+Les migrations doivent être exécutées de manière contrôlée, avant le démarrage de la nouvelle version de l'API.
+
+---
+
+# 20. TESTS OBLIGATOIRES
+
+Une plateforme n'est pas production ready tant que ses opérations essentielles ne sont pas testées.
+
+## Backend Go
+
+Créer :
+
+- Tests unitaires.
+- Tests d'intégration PostgreSQL.
+- Tests de repositories.
+- Tests des services métier.
+- Tests HTTP.
+- Tests de concurrence.
+- Tests des transitions de commande.
+- Tests de sécurité.
+
+## Frontend
+
+Créer :
+
+- Tests de composants.
+- Tests de formulaires.
+- Tests panier.
+- Tests du checkout.
+- Tests des interactions administratives.
+- Tests de navigation.
+
+## Tests end-to-end
+
+Avec Playwright :
+
+1. Consultation du catalogue.
+2. Recherche d'un produit.
+3. Consultation d'une fiche.
+4. Ajout au panier.
+5. Modification des quantités.
+6. Passage de commande.
+7. Création de la commande.
+8. Consultation du suivi.
+9. Connexion administrateur.
+10. Confirmation de commande.
+11. Réservation de stock.
+12. Affectation d'une livraison.
+13. Livraison.
+14. Encaissement.
+15. Vérification des statistiques.
+
+## Tests de concurrence
+
+Simuler plusieurs clients qui commandent le même produit simultanément.
+
+Vérifier :
+
+- Absence de stock négatif.
+- Absence de doubles réservations.
+- Absence de doubles commandes sur une même requête idempotente.
+- Cohérence des montants.
+- Cohérence des historiques.
+
+## Tests de sécurité
+
+Vérifier notamment :
+
+- Accès anonyme aux données privées.
+- Modification non autorisée des commandes.
+- Escalade de privilèges.
+- Manipulation des prix.
+- Accès aux informations fournisseurs.
+- Exposition des clés.
+- Failles de contrôle d'accès.
+- Protection RLS.
+- Protection contre les requêtes abusives.
+
+Utiliser également :
+
+- `go test ./...`
+- `go test -race ./...`
+- `go vet ./...`
+- `govulncheck`
+- Tests de build frontend.
+- Lint.
+- Analyse des dépendances.
+- Tests de charge avec k6.
+
+Aucune anomalie critique ne doit être ignorée.
+
+---
+
+# 21. SEO, ACCESSIBILITÉ ET EXPÉRIENCE CLIENT
+
+Prévoir :
+
+- URL propres.
+- Slugs.
+- Titres SEO.
+- Meta descriptions.
+- Sitemap XML.
+- Robots.txt.
+- Open Graph.
+- Images optimisées.
+- Données structurées Product lorsque pertinentes.
+- Pages 404.
+- Gestion des liens cassés.
+
+Utiliser les bonnes pratiques WCAG pour les éléments interactifs.
+
+Les formulaires doivent être accessibles et fournir des erreurs compréhensibles.
+
+Le client doit pouvoir effectuer une commande en quelques étapes, sans créer de compte.
+
+---
+
+# 22. DÉPLOIEMENT PRODUCTION
+
+Préparer un déploiement indépendant.
+
+## Frontend
+
+Déployer sur un hébergeur adapté aux applications React/Vite.
+
+Prévoir :
+- Build optimisé.
+- Variables d'environnement publiques.
+- HTTPS.
+- Domaine personnalisé.
+- Redirections SPA.
+- Compression.
+- CDN.
+
+## Backend Go
+
+Créer un Dockerfile multi-stage.
+
+Compiler un binaire optimisé.
+
+Le service doit disposer de :
+- Health check.
+- Graceful shutdown.
+- Variables d'environnement.
+- Connexion sécurisée PostgreSQL.
+- Logs.
+- Redémarrage automatique.
+- Ressources configurées.
+
+L'hébergement peut être un service de conteneurs, une VM ou un VPS fiable.
+
+## Supabase
+
+Préparer :
+- Projet de développement.
+- Projet de production.
+- Migrations.
+- RLS.
+- Auth.
+- Buckets.
+- Sauvegardes.
+- Contrôle des connexions.
+- Surveillance.
+
+Le backend doit être déployé dans une région compatible avec celle de la base pour limiter la latence entre Go et PostgreSQL.
+
+Ne pas confondre la région d'hébergement du backend avec les zones commerciales de livraison.
+
+## CI/CD
+
+Créer un workflow GitHub Actions :
+
+1. Checkout.
+2. Installation.
+3. Vérification des dépendances.
+4. Lint.
+5. Tests frontend.
+6. Tests Go.
+7. Vérification SQL.
+8. Build.
+9. Analyse de sécurité.
+10. Déploiement staging.
+11. Validation.
+12. Déploiement production après autorisation.
+
+Ne jamais exécuter automatiquement une migration destructive en production.
+
+---
+
+# 23. ROADMAP OBLIGATOIRE DE DÉVELOPPEMENT
+
+Travailler par phases successives et validables.
+
+## PHASE 0 — AUDIT ET CONCEPTION
+
+- Analyser le dépôt.
+- Identifier le code existant.
+- Vérifier la stack.
+- Examiner les dépendances.
+- Définir l'architecture.
+- Définir le schéma.
+- Établir le plan d'exécution.
+
+Produire :
+- Diagnostic.
+- Diagramme architectural.
+- Structure du projet.
+- Plan des migrations.
+- Liste des modules.
+- Plan de sécurité.
+
+Ne pas commencer par produire des pages décoratives sans architecture.
+
+## PHASE 1 — INITIALISATION
+
+- Créer React/Vite.
+- Configurer TypeScript.
+- Configurer Tailwind CSS.
+- Créer le backend Go.
+- Configurer Chi.
+- Configurer pgx.
+- Configurer sqlc.
+- Configurer goose.
+- Préparer Supabase.
+- Configurer les environnements.
+- Créer les premières migrations.
+- Configurer le logging.
+
+Résultat attendu : frontend et backend démarrent proprement et communiquent.
+
+## PHASE 2 — BASE DE DONNÉES ET SÉCURITÉ
+
+- Créer les tables.
+- Créer les relations.
+- Ajouter les index.
+- Configurer les rôles.
+- Configurer RLS.
+- Configurer Supabase Auth.
+- Implémenter la vérification JWT.
+- Tester les permissions.
+
+Résultat attendu : base de données structurée, sécurisée et testée.
+
+## PHASE 3 — CATALOGUE E-COMMERCE
+
+- Créer les 5 catégories.
+- Créer les 15 produits en brouillon.
+- Développer la gestion des médias.
+- Développer l'accueil.
+- Développer la boutique.
+- Développer les catégories.
+- Développer les fiches produits.
+- Développer recherche et filtres.
+
+Résultat attendu : catalogue réellement administrable.
+
+## PHASE 4 — PANIER ET COMMANDES
+
+- Développer le panier.
+- Développer le checkout.
+- Développer la création de commande.
+- Développer les transactions PostgreSQL.
+- Développer l'idempotence.
+- Développer les réservations.
+- Développer le suivi.
+
+Résultat attendu : un client peut passer une véritable commande en paiement à la livraison.
+
+## PHASE 5 — ADMINISTRATION
+
+- Connexion.
+- Tableau de bord.
+- Commandes.
+- Produits.
+- Catégories.
+- Clients.
+- Stocks.
+- Fournisseurs.
+- Approvisionnements.
+- Promotions.
+- Paramètres.
+
+Résultat attendu : l'opérateur peut gérer son activité sans intervenir directement dans la base de données.
+
+## PHASE 6 — LIVRAISONS ET ENCAISSEMENTS
+
+- Zones.
+- Frais.
+- Affectation des livreurs.
+- Statuts.
+- Encaissements.
+- Historique.
+- Retours.
+
+Résultat attendu : suivi complet de la commande jusqu'à son encaissement.
+
+## PHASE 7 — ANALYTIQUE ET RENTABILITÉ
+
+- Chiffre d'affaires.
+- Marge.
+- Produits performants.
+- Taux de livraison.
+- Refus.
+- Stocks.
+- Approvisionnements.
+- Rapports.
+
+Résultat attendu : le propriétaire connaît les performances et la rentabilité réelle.
+
+## PHASE 8 — QUALITÉ ET PRODUCTION
+
+- Tests complets.
+- Audit sécurité.
+- Optimisation.
+- Audit RLS.
+- Tests de charge.
+- Sauvegardes.
+- CI/CD.
+- Docker.
+- Documentation.
+- Déploiement staging.
+- Validation de production.
+
+Résultat attendu : application vérifiée et prête à accueillir de vrais clients.
+
+---
+
+# 24. RÈGLES DE TRAVAIL POUR L'AGENT IA
+
+Tu dois respecter les règles suivantes pendant toute l'implémentation.
+
+### Règle 1 : analyser avant de développer
+
+Commencer par examiner la structure réelle du projet et son état actuel.
+
+Ne pas écraser du code existant sans comprendre ses dépendances.
+
+### Règle 2 : développer des fonctionnalités réelles
+
+Ne pas livrer uniquement des maquettes.
+
+Chaque formulaire doit fonctionner.
+
+Chaque bouton doit effectuer une action réelle.
+
+Chaque donnée commerciale doit provenir de la base de données.
+
+### Règle 3 : respecter l'architecture
+
+Ne pas introduire de second backend.
+
+Ne pas déplacer la logique commerciale dans React.
+
+Ne pas coder des valeurs sensibles en dur.
+
+### Règle 4 : respecter la sécurité
+
+Ne jamais exposer les données privées.
+
+Ne jamais utiliser un rôle transmis par le navigateur comme preuve d'autorisation.
+
+Ne jamais exposer les secrets.
+
+### Règle 5 : traiter correctement les erreurs
+
+Prévoir les états :
+
+- Loading.
+- Success.
+- Empty.
+- Error.
+
+Ne jamais simuler une réussite si le serveur a échoué.
+
+### Règle 6 : tester chaque module
+
+Chaque phase doit disposer de tests adaptés.
+
+Corriger les erreurs avant de passer aux fonctionnalités dépendantes.
+
+### Règle 7 : préserver la cohérence commerciale
+
+Les produits, stocks, commandes, montants, livraisons et encaissements doivent rester cohérents dans PostgreSQL.
+
+### Règle 8 : ne pas surdévelopper le MVP
+
+Ne pas intégrer immédiatement :
+
+- Paiement par carte.
+- Mobile Money en ligne.
+- Commissions multi-vendeurs.
+- Système complexe de fidélité.
+- Intelligence artificielle non nécessaire.
+- Microservices distribués.
+- Kubernetes.
+- Architecture événementielle complexe.
+
+Privilégier un monolithe modulaire Go, bien structuré et prêt à évoluer.
+
+---
+
+# 25. CRITÈRES D'ACCEPTATION FINALE
+
+Le projet ne peut être déclaré terminé que lorsque les conditions suivantes sont vérifiées :
+
+[ ] La boutique est entièrement responsive.
+
+[ ] Les catégories proviennent de Supabase.
+
+[ ] Les produits proviennent de Supabase.
+
+[ ] Les fiches sont administrables.
+
+[ ] La recherche fonctionne.
+
+[ ] Le panier fonctionne.
+
+[ ] Les commandes fonctionnent.
+
+[ ] Le paiement à la livraison est opérationnel.
+
+[ ] Les numéros de commande sont uniques.
+
+[ ] Les stocks sont protégés contre les ventes concurrentes.
+
+[ ] Les réservations sont cohérentes.
+
+[ ] Les livraisons sont administrables.
+
+[ ] Les encaissements sont tracés.
+
+[ ] Les fournisseurs sont administrables.
+
+[ ] Les approvisionnements sont suivis.
+
+[ ] Les coûts d'importation sont calculables.
+
+[ ] Les marges sont correctement calculées.
+
+[ ] L'administration est sécurisée.
+
+[ ] Les rôles et permissions fonctionnent.
+
+[ ] Les politiques RLS sont testées.
+
+[ ] Les données privées ne sont pas accessibles au public.
+
+[ ] Les migrations sont reproductibles.
+
+[ ] Les tests backend passent.
+
+[ ] Les tests frontend passent.
+
+[ ] Les tests end-to-end passent.
+
+[ ] Le build de production fonctionne.
+
+[ ] La documentation technique est disponible.
+
+[ ] Le déploiement et la restauration sont documentés.
+
+Ne jamais annoncer qu'une fonctionnalité est terminée si elle n'a pas été réellement testée.
+
+---
+
+# 26. LIVRABLES OBLIGATOIRES
+
+À la fin du développement, fournir :
+
+1. Code source frontend complet.
+2. Code source backend Go complet.
+3. Schéma PostgreSQL.
+4. Migrations Supabase.
+5. Politiques RLS.
+6. Données initiales des catégories et produits.
+7. Documentation OpenAPI.
+8. Configuration Supabase.
+9. Configuration Docker.
+10. Fichier `.env.example`.
+11. Tests unitaires.
+12. Tests d'intégration.
+13. Tests end-to-end.
+14. GitHub Actions.
+15. Documentation d'installation.
+16. Documentation de déploiement.
+17. Documentation de maintenance.
+18. Guide utilisateur de l'administration.
+
+Les livrables doivent être utilisables et reproductibles.
+
+---
+
+# 27. INSTRUCTION FINALE À L'AGENT IA
+
+Construis une plateforme e-commerce réellement opérationnelle et prête à être déployée en production.
+
+Le backend Go doit constituer le cœur du système commercial.
+
+Supabase doit fournir les services PostgreSQL, Auth et Storage.
+
+React et Tailwind CSS doivent fournir une expérience client et administrative premium.
+
+Le paiement à la livraison est le seul moyen de paiement de la première version.
+
+La priorité absolue est :
+
+1. Fiabilité des commandes.
+2. Sécurité des données.
+3. Cohérence des stocks.
+4. Fiabilité des encaissements.
+5. Calcul correct de la rentabilité.
+6. Performance.
+7. Expérience utilisateur.
+8. Évolutivité.
+
+Commencer par analyser le repository et établir un diagnostic technique.
+
+Ensuite, proposer un plan d'implémentation détaillé et exécuter les phases progressivement.
+
+Ne pas se limiter à générer des fichiers ou à produire des pages visuelles.
+
+L'objectif est de livrer une véritable infrastructure e-commerce commerciale, maintenable et exploitable par un opérateur en Côte d'Ivoire.
+
+**Le résultat attendu est une marketplace professionnelle, sécurisée, rapide, cohérente et prête à accueillir de vraies commandes et de vrais clients.**

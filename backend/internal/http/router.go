@@ -1,0 +1,137 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ivoiremarche/marketplace/backend/internal/auth"
+	"github.com/ivoiremarche/marketplace/backend/internal/config"
+	"github.com/ivoiremarche/marketplace/backend/internal/http/handlers"
+	"github.com/ivoiremarche/marketplace/backend/internal/http/middleware"
+	"github.com/ivoiremarche/marketplace/backend/internal/http/response"
+	"github.com/ivoiremarche/marketplace/backend/internal/orders"
+	"github.com/ivoiremarche/marketplace/backend/internal/purchases"
+)
+
+func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handler {
+	r := chi.NewRouter()
+	r.Use(chimw.RequestID)
+	r.Use(chimw.RealIP)
+	r.Use(middleware.JSONRecoverer(logger))
+	r.Use(middleware.SecurityHeaders())
+	r.Use(chimw.Timeout(25 * time.Second))
+	r.Use(middleware.StructuredLogger(logger))
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   cfg.CORSAllowedOrigins,
+		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "Idempotency-Key"},
+		AllowCredentials: true,
+		MaxAge:           300,
+	}))
+
+	if cfg.RateLimitEnabled && cfg.RateLimitRequests > 0 {
+		r.Use(middleware.RateLimit(cfg.RateLimitRequests, time.Minute))
+	}
+
+	r.NotFound(middleware.NotFoundHandler())
+	r.MethodNotAllowed(middleware.MethodNotAllowedHandler())
+
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		response.JSON(w, r, http.StatusOK, map[string]string{
+			"status":  "ok",
+			"service": "ivoiremarche-api",
+			"env":     cfg.AppEnv,
+		}, "Service opérationnel")
+	})
+
+	r.Get("/ready", func(w http.ResponseWriter, r *http.Request) {
+		if pool == nil {
+			response.Error(w, r, http.StatusServiceUnavailable, "DB_UNCONFIGURED", "Base de données non configurée")
+			return
+		}
+		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := pool.Ping(pingCtx); err != nil {
+			response.Error(w, r, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "Base de données inaccessible")
+			return
+		}
+		stat := pool.Stat()
+		response.JSON(w, r, http.StatusOK, map[string]any{
+			"status":          "ready",
+			"database":        "connected",
+			"total_conns":     stat.TotalConns(),
+			"idle_conns":      stat.IdleConns(),
+			"acquired_conns":  stat.AcquiredConns(),
+		}, "Dépendances prêtes")
+	})
+
+	ordersSvc := orders.NewService(pool)
+	purchasesSvc := purchases.NewService(pool)
+	pub := handlers.NewPublicHandler(pool, ordersSvc)
+	adm := handlers.NewAdminHandler(pool, ordersSvc, purchasesSvc)
+
+	var verifier *auth.JWKSVerifier
+	if cfg.SupabaseJWKSURL != "" && cfg.SupabaseURL != "" {
+		verifier = auth.NewJWKSVerifier(cfg.SupabaseJWKSURL, cfg.SupabaseURL+"/auth/v1")
+	}
+
+	r.Route("/api/v1", func(v1 chi.Router) {
+		v1.Get("/categories", pub.ListCategories)
+		v1.Get("/categories/{slug}", pub.GetCategoryBySlug)
+		v1.Get("/banners", pub.ListBanners)
+		v1.Get("/store/settings", pub.GetStoreSettings)
+		v1.Get("/products", pub.ListProducts)
+		v1.Get("/products/{slug}", pub.GetProductBySlug)
+		v1.Get("/search", pub.SearchProducts)
+		v1.Get("/delivery/zones", pub.ListDeliveryZones)
+
+		v1.With(middleware.RateLimit(20, time.Minute)).Post("/orders", pub.CreateOrder)
+		v1.With(middleware.RateLimit(12, time.Minute)).Get("/orders/track", pub.TrackOrder)
+
+		v1.Route("/admin", func(ar chi.Router) {
+			ar.Use(middleware.RequireAuth(verifier, pool))
+			ar.Get("/me", adm.Me)
+			ar.Get("/dashboard", adm.Dashboard)
+
+			// Produits
+			ar.Get("/products", adm.ListAdminProducts)
+			ar.With(middleware.RequireRoles("admin", "manager")).Patch("/products/{id}/publish", adm.PublishProduct)
+
+			// Commandes & Livraisons
+			ar.Get("/orders", adm.ListOrders)
+			ar.Get("/orders/{id}", adm.GetOrderDetail)
+			ar.With(middleware.RequireRoles("admin", "manager", "order_manager")).Post("/orders/{id}/confirm", adm.ConfirmOrder)
+			ar.With(middleware.RequireRoles("admin", "manager", "order_manager")).Post("/orders/{id}/cancel", adm.CancelOrder)
+			ar.With(middleware.RequireRoles("admin", "manager", "order_manager", "delivery_manager")).Patch("/orders/{id}/status", adm.UpdateOrderStatus)
+			ar.With(middleware.RequireRoles("admin", "manager", "order_manager", "delivery_manager")).Post("/orders/{id}/collect-payment", adm.CollectPayment)
+
+			ar.Get("/deliveries", adm.ListDeliveries)
+			ar.With(middleware.RequireRoles("admin", "manager", "delivery_manager")).Post("/deliveries/assign", adm.AssignCourier)
+
+			// Stocks & Approvisionnements
+			ar.Get("/inventory", adm.GetInventory)
+			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/inventory/movements", adm.CreateStockMovement)
+			ar.Get("/suppliers", adm.ListSuppliers)
+			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/suppliers", adm.CreateSupplier)
+			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/purchases", adm.CreatePurchase)
+			ar.With(middleware.RequireRoles("admin", "manager", "inventory_manager")).Post("/purchases/{id}/receive", adm.ReceivePurchase)
+
+			// Rapports, RBAC, Paramètres & Audit
+			ar.Get("/reports/profitability", adm.ProfitabilityReport)
+			ar.With(middleware.RequireRoles("owner", "admin")).Get("/users", adm.ListUsers)
+			ar.With(middleware.RequireRoles("owner")).Patch("/users/{id}/role", adm.UpdateUserRole)
+			ar.Get("/settings", adm.GetSettings)
+			ar.With(middleware.RequireRoles("owner", "admin")).Put("/settings", adm.UpdateSettings)
+			ar.With(middleware.RequireRoles("owner", "admin")).Get("/audit-logs", adm.ListAuditLogs)
+		})
+	})
+
+	return r
+}

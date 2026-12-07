@@ -1,0 +1,6 @@
+{
+  "name": "IvoireMarché",
+  "description": "Plateforme e-commerce professionnelle en Côte d'Ivoire avec paiement à la livraison, gestion des stocks, approvisionnements Chine et analyse de rentabilité.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
