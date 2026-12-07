@@ -103,16 +103,16 @@ WITH img_data(slug, image_url, alt_text) AS (VALUES
   ('lanterne-camping-solaire', '/src/assets/images/products/lanterne-camping-solaire.jpg', 'Lanterne LED solaire & powerbank secours'),
   ('rasoir-anti-bouloches-electrique', '/src/assets/images/products/rasoir-anti-bouloches-electrique.jpg', 'Rasoir anti-bouloches électrique USB'),
   ('organisateur-de-maquillage', '/src/assets/images/products/organisateur-de-maquillage.jpg', 'Organisateur de maquillage acrylique rotatif'),
-  ('sac-a-main-feminin', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Sac à main structuré finition grainée'),
-  ('miroir-maquillage-led-tactile', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Miroir de maquillage LED tactile triple face'),
-  ('brosse-lissante-ionique', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Brosse lissante chauffante ionique céramique'),
-  ('trousse-voyage-cosmetiques', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Trousse de voyage cosmétiques 180°'),
-  ('kit-de-nettoyage-automobile', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Kit nettoyage automobile 12 pièces'),
-  ('mini-enceinte-bluetooth', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Mini enceinte Bluetooth étanche IPX6'),
-  ('ecouteurs-bluetooth', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Écouteurs Bluetooth 5.3 boîtier LED'),
-  ('aspirateur-voiture-sans-fil', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Aspirateur portable sans fil haute puissance'),
-  ('gonfleur-pneu-portable-digital', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Compresseur gonfleur digital portable USB'),
-  ('organisateur-coffre-voiture', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Organisateur de coffre pliable imperméable')
+  ('sac-a-main-feminin', '/src/assets/images/products/sac-a-main-feminin.jpg', 'Sac à main structuré finition grainée'),
+  ('miroir-maquillage-led-tactile', '/src/assets/images/products/miroir-maquillage-led-tactile.jpg', 'Miroir de maquillage LED tactile triple face'),
+  ('brosse-lissante-ionique', '/src/assets/images/products/brosse-lissante-ionique.jpg', 'Brosse lissante chauffante ionique céramique'),
+  ('trousse-voyage-cosmetiques', '/src/assets/images/products/trousse-voyage-cosmetiques.jpg', 'Trousse de voyage cosmétiques 180°'),
+  ('kit-de-nettoyage-automobile', '/src/assets/images/products/kit-de-nettoyage-automobile.jpg', 'Kit nettoyage automobile 12 pièces'),
+  ('mini-enceinte-bluetooth', '/src/assets/images/products/mini-enceinte-bluetooth.jpg', 'Mini enceinte Bluetooth étanche IPX6'),
+  ('ecouteurs-bluetooth', '/src/assets/images/products/ecouteurs-bluetooth.jpg', 'Écouteurs Bluetooth 5.3 boîtier LED'),
+  ('aspirateur-voiture-sans-fil', '/src/assets/images/products/aspirateur-voiture-sans-fil.jpg', 'Aspirateur portable sans fil haute puissance'),
+  ('gonfleur-pneu-portable-digital', '/src/assets/images/products/gonfleur-pneu-portable-digital.jpg', 'Compresseur gonfleur digital portable USB'),
+  ('organisateur-coffre-voiture', '/src/assets/images/products/organisateur-coffre-voiture.jpg', 'Organisateur de coffre pliable imperméable')
 )
 UPDATE product_images pi
 SET image_url = d.image_url, alt_text = d.alt_text
@@ -141,16 +141,16 @@ WITH img_data(slug, image_url, alt_text) AS (VALUES
   ('lanterne-camping-solaire', '/src/assets/images/products/lanterne-camping-solaire.jpg', 'Lanterne LED solaire & powerbank secours'),
   ('rasoir-anti-bouloches-electrique', '/src/assets/images/products/rasoir-anti-bouloches-electrique.jpg', 'Rasoir anti-bouloches électrique USB'),
   ('organisateur-de-maquillage', '/src/assets/images/products/organisateur-de-maquillage.jpg', 'Organisateur de maquillage acrylique rotatif'),
-  ('sac-a-main-feminin', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Sac à main structuré finition grainée'),
-  ('miroir-maquillage-led-tactile', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Miroir de maquillage LED tactile triple face'),
-  ('brosse-lissante-ionique', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Brosse lissante chauffante ionique céramique'),
-  ('trousse-voyage-cosmetiques', '/src/assets/images/cat_beaute_accessoires_1796663552840.jpg', 'Trousse de voyage cosmétiques 180°'),
-  ('kit-de-nettoyage-automobile', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Kit nettoyage automobile 12 pièces'),
-  ('mini-enceinte-bluetooth', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Mini enceinte Bluetooth étanche IPX6'),
-  ('ecouteurs-bluetooth', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Écouteurs Bluetooth 5.3 boîtier LED'),
-  ('aspirateur-voiture-sans-fil', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Aspirateur portable sans fil haute puissance'),
-  ('gonfleur-pneu-portable-digital', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Compresseur gonfleur digital portable USB'),
-  ('organisateur-coffre-voiture', '/src/assets/images/cat_auto_loisirs_1796663553999.jpg', 'Organisateur de coffre pliable imperméable')
+  ('sac-a-main-feminin', '/src/assets/images/products/sac-a-main-feminin.jpg', 'Sac à main structuré finition grainée'),
+  ('miroir-maquillage-led-tactile', '/src/assets/images/products/miroir-maquillage-led-tactile.jpg', 'Miroir de maquillage LED tactile triple face'),
+  ('brosse-lissante-ionique', '/src/assets/images/products/brosse-lissante-ionique.jpg', 'Brosse lissante chauffante ionique céramique'),
+  ('trousse-voyage-cosmetiques', '/src/assets/images/products/trousse-voyage-cosmetiques.jpg', 'Trousse de voyage cosmétiques 180°'),
+  ('kit-de-nettoyage-automobile', '/src/assets/images/products/kit-de-nettoyage-automobile.jpg', 'Kit nettoyage automobile 12 pièces'),
+  ('mini-enceinte-bluetooth', '/src/assets/images/products/mini-enceinte-bluetooth.jpg', 'Mini enceinte Bluetooth étanche IPX6'),
+  ('ecouteurs-bluetooth', '/src/assets/images/products/ecouteurs-bluetooth.jpg', 'Écouteurs Bluetooth 5.3 boîtier LED'),
+  ('aspirateur-voiture-sans-fil', '/src/assets/images/products/aspirateur-voiture-sans-fil.jpg', 'Aspirateur portable sans fil haute puissance'),
+  ('gonfleur-pneu-portable-digital', '/src/assets/images/products/gonfleur-pneu-portable-digital.jpg', 'Compresseur gonfleur digital portable USB'),
+  ('organisateur-coffre-voiture', '/src/assets/images/products/organisateur-coffre-voiture.jpg', 'Organisateur de coffre pliable imperméable')
 )
 INSERT INTO product_images (product_id, image_url, alt_text, display_order)
 SELECT p.id, d.image_url, d.alt_text, 0
