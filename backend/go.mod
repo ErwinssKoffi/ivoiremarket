@@ -9,3 +9,5 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.11.0
 )
+
+require golang.org/x/text v0.44.0 // indirect
