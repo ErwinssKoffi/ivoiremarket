@@ -183,6 +183,8 @@ export default function App() {
                         subtitle="Protection de vos données personnelles."
                         sections={[
                           { heading: 'Données collectées', body: 'Seules les coordonnées strictement nécessaires à la livraison (nom, téléphone, adresse) sont collectées et ne sont jamais cédées à des tiers.' },
+                          { heading: 'Assistant Telegram', body: 'Le bot est réservé aux clients inscrits qui lient volontairement leur compte. Nous conservons sur nos serveurs l’identifiant Telegram et les conversations du bot pendant 90 jours; les échanges nécessaires au traitement d’une commande restent dans l’historique de commande. Vous pouvez délier votre compte avec /deconnecter. Telegram applique sa propre politique à l’historique visible dans son application.' },
+                          { heading: 'Traitement des messages', body: 'Les questions libres et l’historique récent peuvent être transmis à Google Gemini pour générer une réponse sur le catalogue et la livraison. Les commandes et données de compte ne sont pas transmises à Gemini. Les demandes de support et d’annulation sont transmises à notre équipe dans un groupe Telegram privé; Telegram et Google appliquent leurs propres politiques aux données transmises.' },
                         ]}
                       />
                     }

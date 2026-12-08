@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { AdminUser } from '../types';
 
-// Session administrateur conservée en mémoire React (et cookie HttpOnly côté serveur, jamais en localStorage)
+// Le jeton Supabase reste en mémoire ici; le client Supabase conserve sa session dans sessionStorage.
 interface AuthState {
   token: string | null;
   user: AdminUser | null;

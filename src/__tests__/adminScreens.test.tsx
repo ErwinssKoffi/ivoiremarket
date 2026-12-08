@@ -8,6 +8,15 @@ import { AdminAuthGate } from '../pages/admin/AdminAuthGate';
 import { AdminOrdersPage } from '../pages/admin/AdminOrdersPage';
 import { AdminProductsPage } from '../pages/admin/AdminProductsPage';
 
+const supabaseMocks = vi.hoisted(() => ({
+  getSupabaseClient: vi.fn(),
+  isSupabaseAuthConfigured: vi.fn(),
+  signInWithSupabase: vi.fn(),
+  signOutSupabase: vi.fn(),
+}));
+
+vi.mock('../services/supabase', () => supabaseMocks);
+
 function wrap(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -19,31 +28,30 @@ function wrap(ui: React.ReactNode) {
 
 describe('Écrans d’administration critiques', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+    supabaseMocks.getSupabaseClient.mockReset().mockReturnValue({
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: null } }),
+        onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+      },
+    });
+    supabaseMocks.isSupabaseAuthConfigured.mockReset().mockReturnValue(true);
+    supabaseMocks.signInWithSupabase.mockReset().mockResolvedValue('jwt-test-token');
+    supabaseMocks.signOutSupabase.mockReset().mockResolvedValue(undefined);
     useAuthStore.setState({ token: null, user: null });
     document.body.classList.remove('has-picking-slip');
   });
 
-  it('AdminAuthGate affiche le formulaire de connexion puis déverrouille après /admin/login', async () => {
+  it('AdminAuthGate valide la session Supabase auprès de /admin/me', async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/admin/me')) {
-        return new Response(JSON.stringify({ success: false, message: 'Non connecté' }), { status: 401 });
-      }
-      if (url.endsWith('/admin/bootstrap-status')) {
-        return new Response(
-          JSON.stringify({ success: true, data: { needs_bootstrap: false, env_passcode_configured: false } }),
-          { status: 200 }
-        );
-      }
-      if (url.endsWith('/admin/login') && init?.method === 'POST') {
+        expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer jwt-test-token');
         return new Response(
           JSON.stringify({
             success: true,
-            data: {
-              token: 'jwt-test-token',
-              user: { id: 'u1', email: 'owner@ivoiremarche.ci', fullName: 'Kouadio Marc', roles: ['owner'] },
-            },
+            data: { id: 'u1', email: 'owner@ivoiremarche.ci', fullName: 'Kouadio Marc', roles: ['owner'] },
           }),
           { status: 200 }
         );
@@ -64,31 +72,21 @@ describe('Écrans d’administration critiques', () => {
 
     expect(await screen.findByText('Console protégée')).toBeInTheDocument();
     expect(useAuthStore.getState().user?.roles).toEqual(['owner']);
+    expect(supabaseMocks.signInWithSupabase).toHaveBeenCalledWith('owner@ivoiremarche.ci', 'MotDePasseFort123!');
   });
 
-  it('AdminAuthGate affiche le mode bootstrap lorsque aucun compte propriétaire n’existe', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/admin/me')) {
-        return new Response(JSON.stringify({ success: false }), { status: 401 });
-      }
-      if (url.endsWith('/admin/bootstrap-status')) {
-        return new Response(
-          JSON.stringify({ success: true, data: { needs_bootstrap: true, env_passcode_configured: false } }),
-          { status: 200 }
-        );
-      }
-      return new Response(JSON.stringify({ success: false }), { status: 404 });
-    });
-
+  it('AdminAuthGate explique la configuration requise sans appeler une API de secours', async () => {
+    supabaseMocks.isSupabaseAuthConfigured.mockReturnValue(false);
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
     wrap(
       <AdminAuthGate>
         <div>Console</div>
       </AdminAuthGate>
     );
 
-    expect(await screen.findByText(/Initialisation Propriétaire/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Créer le compte propriétaire/i })).toBeInTheDocument();
+    expect(await screen.findByText(/Configuration administrateur requise/i)).toBeInTheDocument();
+    expect(screen.getByText(/VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('AdminOrdersPage monte le bon de préparation imprimable dédié et déclenche window.print()', async () => {

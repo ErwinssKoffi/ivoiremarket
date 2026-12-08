@@ -1,4 +1,3 @@
--- +goose Up
 -- IvoireMarché — Schéma PostgreSQL initial normalisé (FCFA / XOF en entiers)
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -343,28 +342,3 @@ CREATE INDEX IF NOT EXISTS idx_stock_reservations_order_active ON stock_reservat
 CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders (supplier_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs (entity_type, entity_id, created_at DESC);
 
--- +goose Down
-DROP TABLE IF EXISTS audit_logs;
-DROP TABLE IF EXISTS idempotency_keys;
-DROP TABLE IF EXISTS store_settings;
-DROP TABLE IF EXISTS banners;
-DROP TABLE IF EXISTS promotions;
-DROP TABLE IF EXISTS purchase_order_items;
-DROP TABLE IF EXISTS purchase_orders;
-DROP TABLE IF EXISTS supplier_products;
-DROP TABLE IF EXISTS suppliers;
-DROP TABLE IF EXISTS stock_movements;
-DROP TABLE IF EXISTS stock_reservations;
-DROP TABLE IF EXISTS payments;
-DROP TABLE IF EXISTS order_status_history;
-DROP TABLE IF EXISTS order_items;
-DROP TABLE IF EXISTS orders;
-DROP TABLE IF EXISTS delivery_zones;
-DROP TABLE IF EXISTS customers;
-DROP TABLE IF EXISTS inventory;
-DROP TABLE IF EXISTS product_variants;
-DROP TABLE IF EXISTS product_images;
-DROP TABLE IF EXISTS products;
-DROP TABLE IF EXISTS categories;
-DROP TABLE IF EXISTS user_roles;
-DROP TABLE IF EXISTS user_profiles;

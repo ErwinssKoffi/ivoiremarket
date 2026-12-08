@@ -12,7 +12,7 @@ import (
 	"github.com/ivoiremarche/marketplace/backend/internal/http/response"
 )
 
-// productInput reflète le schéma Express productUpsertSchema (server/routes/admin.ts).
+// productInput valide les champs modifiables d'un produit.
 type productInput struct {
 	CategoryID            string `json:"category_id"`
 	SKU                   string `json:"sku"`
@@ -68,7 +68,7 @@ func (h *AdminHandler) categoryExists(r *http.Request, categoryID uuid.UUID) boo
 	return err == nil && exists
 }
 
-// CreateProduct crée un produit en brouillon avec stock nul (parité Express POST /admin/products).
+// CreateProduct crée un produit en brouillon avec stock nul.
 func (h *AdminHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	body, categoryID, ok := decodeProductInput(w, r)
 	if !ok {
@@ -191,11 +191,11 @@ func (h *AdminHandler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type imageDTO struct {
-		ID          string `json:"id"`
-		ProductID   string `json:"product_id"`
-		ImageURL    string `json:"image_url"`
-		AltText     string `json:"alt_text"`
-		DisplayOrder int   `json:"display_order"`
+		ID           string `json:"id"`
+		ProductID    string `json:"product_id"`
+		ImageURL     string `json:"image_url"`
+		AltText      string `json:"alt_text"`
+		DisplayOrder int    `json:"display_order"`
 	}
 	images := make([]imageDTO, 0)
 	if rows, err := h.pool.Query(r.Context(),
@@ -230,7 +230,7 @@ func (h *AdminHandler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Réponse aplatie (parité Express : {...product, images, variants}).
+	// Réponse aplatie avec le produit, ses images et ses variantes.
 	flat := map[string]any{}
 	if raw, err := json.Marshal(p); err == nil {
 		_ = json.Unmarshal(raw, &flat)
@@ -240,7 +240,7 @@ func (h *AdminHandler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, flat, "")
 }
 
-// UpdateProduct met à jour un produit (parité Express PUT /admin/products/{id}).
+// UpdateProduct met à jour un produit.
 func (h *AdminHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 	prodID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -314,7 +314,7 @@ func (h *AdminHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, nil, "Produit mis à jour")
 }
 
-// DeleteProduct supprime un produit sans historique, sinon l'archive (parité Express).
+// DeleteProduct supprime un produit sans historique, sinon l'archive.
 func (h *AdminHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 	prodID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -349,7 +349,7 @@ func (h *AdminHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, nil, "Produit supprimé")
 }
 
-// CreateVariant ajoute une variante à un produit (parité Express).
+// CreateVariant ajoute une variante à un produit.
 func (h *AdminHandler) CreateVariant(w http.ResponseWriter, r *http.Request) {
 	prodID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -381,7 +381,7 @@ func (h *AdminHandler) CreateVariant(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(attributes) == "" || attributes == "null" {
 		attributes = "{}"
 	} else if strings.HasPrefix(strings.TrimSpace(attributes), "\"") {
-		// Parité Express : attributes peut arriver comme chaîne JSON.
+		// Accepte les attributs de variante sous forme d'objet ou de chaîne JSON.
 		var asString string
 		if err := json.Unmarshal(body.Attributes, &asString); err != nil || strings.TrimSpace(asString) == "" {
 			response.Error(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Attributs de variante invalides")
@@ -418,7 +418,7 @@ func (h *AdminHandler) CreateVariant(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": id}, "Variante ajoutée")
 }
 
-// DeleteVariant supprime une variante rattachée au produit (parité Express).
+// DeleteVariant supprime une variante rattachée au produit.
 func (h *AdminHandler) DeleteVariant(w http.ResponseWriter, r *http.Request) {
 	prodID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {

@@ -27,6 +27,8 @@ En cas d'erreur :
 - `GET /api/v1/orders/track?order_number=...&phone=...` normalise les numéros ivoiriens (`0701020304`, `+2250701020304`, `00225...`), applique une limite de débit par IP et renvoie une réponse `404` générique en cas d'écart pour prévenir toute énumération.
 
 ## 3. Matrice RBAC Admin
+La connexion administrateur est assurée par Supabase Auth côté client. Les appels `/api/v1/admin/*` transmettent le JWT; l'API Go en vérifie la signature puis charge le profil et les rôles depuis PostgreSQL. Il n'existe pas de route de login ou de bootstrap administrateur dans l'API métier.
+
 | Rôle | Accès autorisé |
 | --- | --- |
 | `owner` | Accès intégral + création/modification de rôles + journal d'audit + paramètres |

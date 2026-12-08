@@ -19,10 +19,15 @@ import (
 	"github.com/ivoiremarche/marketplace/backend/internal/orders"
 	"github.com/ivoiremarche/marketplace/backend/internal/purchases"
 	"github.com/ivoiremarche/marketplace/backend/internal/storage"
+	"github.com/ivoiremarche/marketplace/backend/internal/telegram"
 	"github.com/ivoiremarche/marketplace/backend/internal/users"
 )
 
-func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handler {
+func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, telegramServices ...*telegram.Service) http.Handler {
+	var telegramService *telegram.Service
+	if len(telegramServices) > 0 {
+		telegramService = telegramServices[0]
+	}
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
 	r.Use(chimw.RealIP)
@@ -66,11 +71,11 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 		}
 		stat := pool.Stat()
 		response.JSON(w, r, http.StatusOK, map[string]any{
-			"status":          "ready",
-			"database":        "connected",
-			"total_conns":     stat.TotalConns(),
-			"idle_conns":      stat.IdleConns(),
-			"acquired_conns":  stat.AcquiredConns(),
+			"status":         "ready",
+			"database":       "connected",
+			"total_conns":    stat.TotalConns(),
+			"idle_conns":     stat.IdleConns(),
+			"acquired_conns": stat.AcquiredConns(),
 		}, "Dépendances prêtes")
 	})
 
@@ -78,6 +83,9 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 	purchasesSvc := purchases.NewService(pool)
 	pub := handlers.NewPublicHandler(pool, ordersSvc)
 	custAuth := handlers.NewCustomerAuthHandler(pool, cfg.CustomerSessionSecret, cfg.AppEnv == "production")
+	telegramHandler := handlers.NewTelegramHandler(telegramService, logger)
+	telegramWebhook := telegram.NewWebhookHandler(telegramService, cfg.TelegramWebhookSecret, logger)
+	r.Post("/webhooks/telegram", telegramWebhook.ServeHTTP)
 	storageClient := storage.NewClient(cfg.SupabaseURL, cfg.SupabaseServiceRoleKey, cfg.SupabaseStorageBucket)
 	authAdminClient := users.NewClient(cfg.SupabaseURL, cfg.SupabaseServiceRoleKey)
 	adm := handlers.NewAdminHandler(pool, ordersSvc, purchasesSvc, storageClient, authAdminClient)
@@ -105,6 +113,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 			cr.With(custAuth.RequireCustomerAuth).Get("/me", custAuth.Me)
 			cr.With(custAuth.RequireCustomerAuth).Patch("/me", custAuth.UpdateMe)
 			cr.With(custAuth.RequireCustomerAuth).Get("/orders", custAuth.ListOrders)
+			cr.With(custAuth.RequireCustomerAuth, middleware.RateLimit(5, 10*time.Minute)).Post("/telegram/link-code", telegramHandler.CreateLinkCode)
 		})
 
 		v1.With(custAuth.RequireCustomerAuth, middleware.RateLimit(20, time.Minute)).Post("/orders", pub.CreateOrder)
@@ -115,7 +124,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.
 			ar.Get("/me", adm.Me)
 			ar.Get("/dashboard", adm.Dashboard)
 
-			// Produits & Variantes (parité Express + OpenAPI)
+			// Produits & Variantes
 			ar.Get("/products", adm.ListAdminProducts)
 			ar.With(middleware.RequireRoles("admin", "manager")).Post("/products", adm.CreateProduct)
 			ar.Get("/products/{id}", adm.GetProductByID)

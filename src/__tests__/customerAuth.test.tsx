@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CustomerLoginPage } from '../pages/auth/CustomerLoginPage';
 import { CustomerRegisterPage } from '../pages/auth/CustomerRegisterPage';
 import { CustomerAccountPage } from '../pages/auth/CustomerAccountPage';
+import { StorefrontLayout } from '../components/layout/StorefrontLayout';
 import { sanitizeRedirectPath, useCustomerAuthStore } from '../stores/customerAuthStore';
 import { useCartStore } from '../stores/cartStore';
 import type { CustomerAccount } from '../types';
@@ -203,5 +204,33 @@ describe('Pages Connexion, Inscription & Compte Client', () => {
     await user.click(screen.getByRole('button', { name: /Se déconnecter/i }));
     expect(await screen.findByText('Accueil')).toBeInTheDocument();
     expect(useCustomerAuthStore.getState().customer).toBeNull();
+  });
+
+  it('le bouton Telegram demande une connexion avant de créer un lien de liaison', async () => {
+    const user = userEvent.setup();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <StorefrontLayout>
+                  <div>Accueil boutique</div>
+                </StorefrontLayout>
+              }
+            />
+            <Route path="/connexion" element={<div>Connexion client</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /assistant ivoiremarché sur telegram/i }));
+
+    expect(await screen.findByText('Connexion client')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

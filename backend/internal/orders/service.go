@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -20,6 +21,7 @@ var ErrInsufficientStock = errors.New("stock disponible insuffisant")
 var ErrInvalidTransition = errors.New("transition de statut non autorisée")
 var ErrIdempotencyConflict = errors.New("conflit de clé d'idempotence")
 var ErrOrderNotFound = errors.New("commande introuvable")
+var ErrQuoteChanged = errors.New("le prix ou les frais ont changé depuis le devis")
 
 var AllowedTransitions = map[string][]string{
 	"pending_confirmation": {"confirmed", "cancelled"},
@@ -100,6 +102,7 @@ type CreateOrderInput struct {
 	Landmark                string           `json:"delivery_landmark"`
 	Notes                   string           `json:"delivery_notes"`
 	Items                   []OrderItemInput `json:"items"`
+	ExpectedTotalXOF        *int64           `json:"-"`
 	AuthenticatedCustomerID *uuid.UUID       `json:"-"`
 	AuthenticatedAccountID  *uuid.UUID       `json:"-"`
 }
@@ -123,6 +126,12 @@ type OrderResult struct {
 	PaymentStatus string    `json:"payment_status"`
 }
 
+type OrderQuote struct {
+	SubtotalXOF int64
+	DeliveryFee int64
+	TotalXOF    int64
+}
+
 type Service struct {
 	pool *pgxpool.Pool
 }
@@ -142,7 +151,81 @@ func RequestHash(input CreateOrderInput) (string, error) {
 		_, _ = h.Write([]byte{':'})
 	}
 	_, _ = h.Write(raw)
+	if input.ExpectedTotalXOF != nil {
+		_, _ = h.Write([]byte(":expected-total:"))
+		_, _ = h.Write([]byte(strconv.FormatInt(*input.ExpectedTotalXOF, 10)))
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (s *Service) QuoteOrder(ctx context.Context, zoneID uuid.UUID, items []OrderItemInput) (*OrderQuote, error) {
+	if len(items) == 0 {
+		return nil, errors.New("au moins un article est requis")
+	}
+	var quote OrderQuote
+	err := s.pool.QueryRow(ctx, `
+		SELECT delivery_fee_xof FROM delivery_zones WHERE id = $1 AND is_active = TRUE
+	`, zoneID).Scan(&quote.DeliveryFee)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errors.New("zone de livraison invalide")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("charger les frais de livraison du devis: %w", err)
+	}
+	for _, item := range items {
+		if item.Quantity <= 0 || item.Quantity > 50 {
+			return nil, errors.New("quantité invalide (1 à 50)")
+		}
+		var basePrice int64
+		var available int
+		err := s.pool.QueryRow(ctx, `
+			SELECT p.sale_price_xof, (i.quantity_on_hand - i.quantity_reserved)
+			FROM products p
+			JOIN inventory i ON i.product_id = p.id AND i.variant_id IS NULL
+			WHERE p.id = $1 AND p.status = 'published' AND p.is_active = TRUE AND p.sale_price_xof > 0
+		`, item.ProductID).Scan(&basePrice, &available)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("produit indisponible")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("charger le produit du devis: %w", err)
+		}
+		if available < item.Quantity {
+			return nil, ErrInsufficientStock
+		}
+		var promoType string
+		var promoValue int64
+		err = s.pool.QueryRow(ctx, `
+			SELECT discount_type, discount_value FROM promotions
+			WHERE product_id = $1 AND is_active = TRUE AND start_date <= NOW() AND end_date >= NOW()
+			ORDER BY created_at DESC LIMIT 1
+		`, item.ProductID).Scan(&promoType, &promoValue)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("charger la promotion du devis: %w", err)
+		}
+		unitPrice := basePrice
+		if err == nil {
+			unitPrice = applyPromotion(basePrice, promoType, promoValue)
+		}
+		quote.SubtotalXOF += unitPrice * int64(item.Quantity)
+	}
+	quote.TotalXOF = quote.SubtotalXOF + quote.DeliveryFee
+	return &quote, nil
+}
+
+func applyPromotion(basePrice int64, promoType string, promoValue int64) int64 {
+	switch promoType {
+	case "percent":
+		discounted := (basePrice * (100 - promoValue)) / 100
+		if discounted > 0 {
+			return discounted
+		}
+	case "fixed_xof":
+		if basePrice-promoValue > 0 {
+			return basePrice - promoValue
+		}
+	}
+	return basePrice
 }
 
 // CreateOrder crée une commande paiement à la livraison de manière atomique et idempotente.
@@ -175,6 +258,9 @@ func (s *Service) CreateOrder(ctx context.Context, idempotencyKey string, input 
 	defer tx.Rollback(ctx)
 
 	if idempotencyKey != "" {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, idempotencyKey); err != nil {
+			return nil, fmt.Errorf("verrouiller la clé d'idempotence: %w", err)
+		}
 		var existingHash, orderRef string
 		err := tx.QueryRow(ctx,
 			`SELECT request_hash, response_reference FROM idempotency_keys WHERE key = $1 AND expires_at > NOW()`,
@@ -296,23 +382,17 @@ func (s *Service) CreateOrder(ctx context.Context, idempotencyKey string, input 
 		unitPrice := basePrice
 		var promoType string
 		var promoVal int64
-		if err := tx.QueryRow(ctx,
+		promoErr := tx.QueryRow(ctx,
 			`SELECT discount_type, discount_value FROM promotions
 			 WHERE product_id = $1 AND is_active = TRUE AND start_date <= NOW() AND end_date >= NOW()
 			 ORDER BY created_at DESC LIMIT 1`,
 			item.ProductID,
-		).Scan(&promoType, &promoVal); err == nil {
-			switch promoType {
-			case "percent":
-				discounted := (basePrice * (100 - promoVal)) / 100
-				if discounted > 0 {
-					unitPrice = discounted
-				}
-			case "fixed_xof":
-				if basePrice-promoVal > 0 {
-					unitPrice = basePrice - promoVal
-				}
-			}
+		).Scan(&promoType, &promoVal)
+		if promoErr != nil && !errors.Is(promoErr, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("charger la promotion du produit: %w", promoErr)
+		}
+		if promoErr == nil {
+			unitPrice = applyPromotion(basePrice, promoType, promoVal)
 		}
 
 		totalDiscount += (basePrice - unitPrice) * int64(item.Quantity)
@@ -331,6 +411,9 @@ func (s *Service) CreateOrder(ctx context.Context, idempotencyKey string, input 
 	}
 
 	total := subtotal + deliveryFee
+	if input.ExpectedTotalXOF != nil && total != *input.ExpectedTotalXOF {
+		return nil, ErrQuoteChanged
+	}
 	orderID := uuid.New()
 	orderNum := fmt.Sprintf("IVM-%s-%s", time.Now().Format("20060102"), strings.ToUpper(uuid.NewString()[:6]))
 

@@ -26,7 +26,12 @@ export const options = {
   },
 };
 
-const BASE_URL = __ENV.K6_BASE_URL || 'http://127.0.0.1:3000/api/v1';
+const BASE_URL = __ENV.K6_BASE_URL || 'http://127.0.0.1:8080/api/v1';
+const CUSTOMER_TOKEN = __ENV.K6_CUSTOMER_TOKEN;
+
+if (!CUSTOMER_TOKEN) {
+  throw new Error('K6_CUSTOMER_TOKEN doit être un JWT client valide pour tester le checkout.');
+}
 
 export default function () {
   const cats = http.get(`${BASE_URL}/categories`);
@@ -65,6 +70,7 @@ export function checkoutFlow() {
     headers: {
       'Content-Type': 'application/json',
       'Idempotency-Key': key,
+      Authorization: `Bearer ${CUSTOMER_TOKEN}`,
     },
   });
 

@@ -14,6 +14,7 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [telegramLoading, setTelegramLoading] = useState(false);
   const navigate = useNavigate();
   const { items, favorites, setDrawerOpen } = useCartStore();
   const { customer, hydrated, setSession, clearSession, setHydrated } = useCustomerAuthStore();
@@ -57,6 +58,27 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
     if (!query.trim()) return;
     setSearchOpen(false);
     navigate(`/recherche?q=${encodeURIComponent(query.trim())}`);
+  };
+
+  const openTelegramAssistant = async () => {
+    if (!customer) {
+      toast.info('Connectez-vous pour lier votre compte client au bot Telegram.');
+      navigate('/connexion?redirect=/mon-compte');
+      return;
+    }
+    if (telegramLoading) return;
+    setTelegramLoading(true);
+    try {
+      const link = await apiRequest<{ url: string }>('/auth/telegram/link-code', {
+        method: 'POST',
+        customerAuth: true,
+      });
+      window.location.assign(link.url);
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Impossible d’ouvrir Telegram pour le moment.');
+    } finally {
+      setTelegramLoading(false);
+    }
   };
 
   return (
@@ -316,6 +338,25 @@ export function StorefrontLayout({ children }: { children: ReactNode }) {
         </footer>
 
         <CartDrawer />
+        <button
+          type="button"
+          onClick={openTelegramAssistant}
+          disabled={telegramLoading || !hydrated}
+          aria-label="Ouvrir l’assistant IvoireMarché sur Telegram"
+          title={!hydrated ? 'Chargement de votre session' : customer ? 'Parler avec notre assistant sur Telegram' : 'Connectez-vous pour utiliser Telegram'}
+          className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#229ED9] text-white shadow-lg shadow-sky-900/20 transition hover:scale-105 hover:bg-[#168AC0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#229ED9] disabled:cursor-wait disabled:opacity-70"
+        >
+          {telegramLoading ? (
+            <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
+              <path
+                d="M19.2 6.5 16.7 18c-.2.8-.7 1-1.4.6l-3.8-2.8-1.8 1.7c-.2.2-.3.3-.6.3l.3-3.9 7.1-6.4c.3-.3-.1-.4-.4-.2l-8.8 5.5-3.8-1.2c-.8-.2-.8-.8.2-1.2l14.8-5.7c.7-.3 1.3.2 1.1 1Z"
+                fill="white"
+              />
+            </svg>
+          )}
+        </button>
       </div>
     </MotionConfig>
   );

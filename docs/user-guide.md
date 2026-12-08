@@ -2,16 +2,16 @@
 
 ## 1. Parcours Client (Boutique Publique)
 1. **Catalogue & Recherche** : Naviguez par catégorie, filtrez par prix ou disponibilité réelle, et consultez la fiche produit détaillée (délais estimés, prix en FCFA).
-2. **Panier & Commande sans compte** : Ajoutez vos articles au panier, ouvrez `/commande`, renseignez votre prénom, nom, numéro de téléphone ivoirien, commune/ville de livraison et repère d'adresse.
+2. **Panier & commande** : Ajoutez vos articles au panier, connectez-vous ou créez un compte client, puis renseignez votre prénom, nom, numéro de téléphone ivoirien, commune/ville de livraison et repère d'adresse.
 3. **Paiement à la livraison** : Aucune carte bancaire n'est demandée. Vous recevez un numéro de commande (`IVM-YYYYMMDD-XXXX`) pour suivre l'avancement sur `/suivi-commande` avec votre numéro de téléphone.
 
 ## 2. Parcours Administrateur (`/admin`)
 ### Étape A — Première connexion & Équipe
-- Lors du tout premier accès sans compte configuré, créez le compte **Propriétaire (`owner`)** sur `/admin` (ou configurez `ADMIN_PASSCODE` côté serveur).
+- Créez le compte administrateur dans Supabase Auth, puis associez son UUID à un profil `user_profiles` et au rôle `owner` dans `user_roles`. La connexion à `/admin` utilise le JWT Supabase, vérifié par l'API Go.
 - Créez ensuite vos collaborateurs dans **Utilisateurs** (`manager`, `order_manager`, `inventory_manager`, `delivery_manager`).
 
 ### Étape B — Approvisionnement Chine → Abidjan & Publication progressive
-Par mesure de rigueur commerciale, les **15 références initiales démarrent en brouillon avec un stock nul (`0`)**.
+Le seed initial charge le catalogue et les zones de livraison de la boutique; vérifiez le statut et le stock de chaque produit dans **Produits** et **Stocks** avant toute opération commerciale.
 1. Enregistrez votre fournisseur chinois dans **Fournisseurs** (Alibaba, 1688, AliExpress).
 2. Créez une commande d'achat dans **Approvisionnements** en renseignant le prix d'achat unitaire et les frais communs (transport, douane, transitaire).
 3. Cliquez sur **Réceptionner & Créditer stock** à l'arrivée à Abidjan : le coût rendu unitaire est calculé automatiquement en FCFA entiers et le stock physique est crédité.

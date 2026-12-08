@@ -19,8 +19,6 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run test:node
-      - run: npm run test:api
-      - run: npm run test:security
       - run: npm run build
 
   backend-go:
@@ -47,33 +45,18 @@ jobs:
         with:
           go-version: "1.27"
           cache: false
-      - uses: sqlc-dev/setup-sqlc@v5
-        with:
-          sqlc-version: "1.31.1"
       - name: Apply PostgreSQL migrations, seed & RLS audit
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$ BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
-          END $$;
-          CREATE SCHEMA IF NOT EXISTS storage;
-          CREATE TABLE IF NOT EXISTS storage.buckets (
-            id text PRIMARY KEY, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
-          );
-          SQL
-          for f in $(ls supabase/migrations/*.sql | sort); do
-            awk '/-- \+goose Down/{exit} {print}' "$f" | psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/local_supabase_compat.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/seed/001_initial_catalog.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_security.test.sql
-      - name: Generate sqlc
+      - name: Verify Go module checksums
         working-directory: ./backend
-        run: sqlc generate
-      - name: Resolve Go modules
-        working-directory: ./backend
-        run: go mod tidy
+        run: go mod download && go mod verify
       - name: Vet & Test Go (with PostgreSQL concurrency/idempotency/RBAC)
         working-directory: ./backend
         run: |

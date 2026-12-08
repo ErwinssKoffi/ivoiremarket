@@ -35,7 +35,7 @@ func decodeCategoryInput(w http.ResponseWriter, r *http.Request, requireSlug boo
 	return &body, true
 }
 
-// ListAdminCategories liste les catégories avec leur nombre de produits (parité Express).
+// ListAdminCategories liste les catégories avec leur nombre de produits.
 func (h *AdminHandler) ListAdminCategories(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT c.id, c.parent_id, c.name, c.slug, c.description, c.image_url, c.display_order, c.is_active,
@@ -72,7 +72,7 @@ func (h *AdminHandler) ListAdminCategories(w http.ResponseWriter, r *http.Reques
 	response.JSON(w, r, http.StatusOK, out, "")
 }
 
-// CreateCategory crée une catégorie (parité Express POST /admin/categories).
+// CreateCategory crée une catégorie.
 func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeCategoryInput(w, r, true)
 	if !ok {
@@ -97,7 +97,7 @@ func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": id}, "")
 }
 
-// UpdateCategory modifie une catégorie (parité Express PUT /admin/categories/{id}).
+// UpdateCategory modifie une catégorie.
 func (h *AdminHandler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
 	catID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -142,7 +142,7 @@ func (h *AdminHandler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, nil, "Catégorie mise à jour")
 }
 
-// DeleteCategory supprime une catégorie sans produits rattachés (409 sinon, parité Express).
+// DeleteCategory supprime une catégorie sans produits rattachés (409 sinon).
 func (h *AdminHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
 	catID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {

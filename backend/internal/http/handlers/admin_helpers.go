@@ -48,7 +48,7 @@ func validEmailFormat(email string) bool {
 	return at > 0 && at < len(email)-1 && strings.Contains(email[at:], ".")
 }
 
-// validateStrongPassword applique la même politique que le serveur Express
+// validateStrongPassword impose la politique de mot de passe des comptes administrateur.
 // (server/auth.ts) : 12+ caractères, majuscule, minuscule et chiffre.
 func validateStrongPassword(password string) string {
 	if len(password) < 12 {
@@ -71,7 +71,7 @@ func validateStrongPassword(password string) string {
 	return ""
 }
 
-// validPlatform vérifie la plateforme fournisseur (CHECK en base, parité Express).
+// validPlatform vérifie que la plateforme fournisseur est autorisée par le schéma.
 func validPlatform(platform string) bool {
 	switch platform {
 	case "Alibaba", "AliExpress", "1688", "Autre":

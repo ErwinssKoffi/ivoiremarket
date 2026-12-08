@@ -45,7 +45,7 @@ func decodeSupplierInput(w http.ResponseWriter, r *http.Request) (*supplierInput
 	return &body, true
 }
 
-// UpdateSupplier modifie un fournisseur (parité Express PUT /admin/suppliers/{id}).
+// UpdateSupplier modifie un fournisseur.
 func (h *AdminHandler) UpdateSupplier(w http.ResponseWriter, r *http.Request) {
 	supID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -74,7 +74,7 @@ func (h *AdminHandler) UpdateSupplier(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, nil, "Fournisseur mis à jour")
 }
 
-// ListPurchases liste les approvisionnements avec leurs lignes (parité Express GET /admin/purchases).
+// ListPurchases liste les approvisionnements avec leurs lignes.
 func (h *AdminHandler) ListPurchases(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT po.id, po.supplier_id, s.company_name, s.platform, po.reference, po.status,
@@ -92,17 +92,17 @@ func (h *AdminHandler) ListPurchases(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type itemDTO struct {
-		ID                 string  `json:"id"`
-		PurchaseOrderID    string  `json:"purchase_order_id"`
-		ProductID          string  `json:"product_id"`
-		ProductName        string  `json:"product_name"`
-		SKU                string  `json:"sku"`
-		SupplierReference  string  `json:"supplier_reference"`
-		QuantityOrdered    int64   `json:"quantity_ordered"`
-		QuantityReceived   int64   `json:"quantity_received"`
-		PurchaseUnitPrice  int64   `json:"purchase_unit_price"`
-		UnitWeightKg       float64 `json:"unit_weight_kg"`
-		LandedUnitCostXOF  int64   `json:"landed_unit_cost_xof"`
+		ID                string  `json:"id"`
+		PurchaseOrderID   string  `json:"purchase_order_id"`
+		ProductID         string  `json:"product_id"`
+		ProductName       string  `json:"product_name"`
+		SKU               string  `json:"sku"`
+		SupplierReference string  `json:"supplier_reference"`
+		QuantityOrdered   int64   `json:"quantity_ordered"`
+		QuantityReceived  int64   `json:"quantity_received"`
+		PurchaseUnitPrice int64   `json:"purchase_unit_price"`
+		UnitWeightKg      float64 `json:"unit_weight_kg"`
+		LandedUnitCostXOF int64   `json:"landed_unit_cost_xof"`
 	}
 	type poDTO struct {
 		ID                string    `json:"id"`

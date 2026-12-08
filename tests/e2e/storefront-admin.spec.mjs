@@ -12,21 +12,8 @@ test.describe('IvoireMarché E2E — Flux complet boutique & back-office', () =>
     await page.goto(BASE_URL);
     await expect(page.getByText('IvoireMarché')).toBeVisible();
 
-    // 2. Bootstrap administrateur (si non déjà initialisé) ou connexion
-    const bootStatus = await request.get(`${BASE_URL}/api/v1/admin/bootstrap-status`).then((r) => r.json());
-    let token = '';
-    if (bootStatus.data?.needs_bootstrap) {
-      const boot = await request
-        .post(`${BASE_URL}/api/v1/admin/bootstrap`, {
-          data: {
-            full_name: 'Propriétaire E2E',
-            email: 'owner-e2e@ivoiremarche.ci',
-            password: 'StrongPassword123',
-          },
-        })
-        .then((r) => r.json());
-      token = boot.data.token;
-    }
+    // Utiliser un JWT Supabase d'un propriétaire préconfiguré dans l'environnement de test.
+    const token = process.env.E2E_ADMIN_TOKEN || '';
 
     if (token) {
       // 3. Vérifier les 15 références en brouillon stock 0
@@ -86,6 +73,18 @@ test.describe('IvoireMarché E2E — Flux complet boutique & back-office', () =>
       await expect(page.getByText(target.name)).toBeVisible();
       await page.getByText(target.name).first().click();
       await page.getByRole('button', { name: /ajouter au panier/i }).click();
+
+      const uniqueID = Date.now().toString().slice(-8);
+      await page.goto(`${BASE_URL}/inscription?redirect=/commande`);
+      await page.getByLabel(/Prénom \*/i).fill('Kouamé');
+      await page.getByLabel(/^Nom \*/i).fill('Yao');
+      await page.getByLabel(/Adresse e-mail \*/i).fill(`e2e-${uniqueID}@exemple.ci`);
+      await page.getByLabel(/Téléphone CI/i).fill(`07${uniqueID}`);
+      await page.getByLabel(/^Mot de passe \*/i).fill('ClientE2E2026');
+      await page.getByLabel(/Confirmer le mot de passe \*/i).fill('ClientE2E2026');
+      await page.getByRole('button', { name: /Créer mon compte et continuer/i }).click();
+      await expect(page).toHaveURL(/\/commande/);
+
       await page.goto(`${BASE_URL}/commande`);
 
       await page.getByLabel(/prénom/i).fill('Kouamé');

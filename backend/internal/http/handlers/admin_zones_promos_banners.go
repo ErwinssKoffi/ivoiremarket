@@ -45,7 +45,7 @@ func decodeDeliveryZoneInput(w http.ResponseWriter, r *http.Request) (*deliveryZ
 	return &body, true
 }
 
-// ListDeliveryZones liste toutes les zones (parité Express GET /admin/delivery-zones).
+// ListDeliveryZones liste toutes les zones.
 func (h *AdminHandler) ListDeliveryZones(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id, city, commune, neighborhood, delivery_fee_xof, estimated_delivery, instructions, is_active, created_at::text
@@ -78,7 +78,7 @@ func (h *AdminHandler) ListDeliveryZones(w http.ResponseWriter, r *http.Request)
 	response.JSON(w, r, http.StatusOK, out, "")
 }
 
-// CreateDeliveryZone crée une zone de livraison (parité Express).
+// CreateDeliveryZone crée une zone de livraison.
 func (h *AdminHandler) CreateDeliveryZone(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeDeliveryZoneInput(w, r)
 	if !ok {
@@ -99,7 +99,7 @@ func (h *AdminHandler) CreateDeliveryZone(w http.ResponseWriter, r *http.Request
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": id}, "")
 }
 
-// UpdateDeliveryZone modifie une zone de livraison (parité Express PUT).
+// UpdateDeliveryZone modifie une zone de livraison.
 func (h *AdminHandler) UpdateDeliveryZone(w http.ResponseWriter, r *http.Request) {
 	zoneID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -134,7 +134,7 @@ func (h *AdminHandler) UpdateDeliveryZone(w http.ResponseWriter, r *http.Request
 
 // ---------- Promotions ----------
 
-// ListPromotions liste les promotions avec le nom du produit (parité Express).
+// ListPromotions liste les promotions avec le nom du produit.
 func (h *AdminHandler) ListPromotions(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT pr.id, pr.name, pr.product_id, p.name AS product_name, p.sale_price_xof,
@@ -150,17 +150,17 @@ func (h *AdminHandler) ListPromotions(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type promoDTO struct {
-		ID             string `json:"id"`
-		Name           string `json:"name"`
-		ProductID      string `json:"product_id"`
-		ProductName    string `json:"product_name"`
-		SalePriceXOF   int64  `json:"sale_price_xof"`
-		DiscountType   string `json:"discount_type"`
-		DiscountValue  int64  `json:"discount_value"`
-		StartDate      string `json:"start_date"`
-		EndDate        string `json:"end_date"`
-		IsActive       bool   `json:"is_active"`
-		CreatedAt      string `json:"created_at"`
+		ID            string `json:"id"`
+		Name          string `json:"name"`
+		ProductID     string `json:"product_id"`
+		ProductName   string `json:"product_name"`
+		SalePriceXOF  int64  `json:"sale_price_xof"`
+		DiscountType  string `json:"discount_type"`
+		DiscountValue int64  `json:"discount_value"`
+		StartDate     string `json:"start_date"`
+		EndDate       string `json:"end_date"`
+		IsActive      bool   `json:"is_active"`
+		CreatedAt     string `json:"created_at"`
 	}
 	out := make([]promoDTO, 0)
 	for rows.Next() {
@@ -172,7 +172,7 @@ func (h *AdminHandler) ListPromotions(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, out, "")
 }
 
-// CreatePromotion crée une promotion (parité Express POST /admin/promotions).
+// CreatePromotion crée une promotion.
 func (h *AdminHandler) CreatePromotion(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name          string `json:"name"`
@@ -231,7 +231,7 @@ func (h *AdminHandler) CreatePromotion(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": id}, "")
 }
 
-// DeletePromotion supprime une promotion (parité Express DELETE).
+// DeletePromotion supprime une promotion.
 func (h *AdminHandler) DeletePromotion(w http.ResponseWriter, r *http.Request) {
 	promoID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -283,7 +283,7 @@ func decodeBannerInput(w http.ResponseWriter, r *http.Request) (*bannerInput, bo
 	return &body, true
 }
 
-// ListBanners liste les bannières admin (parité Express GET /admin/banners).
+// ListBanners liste les bannières admin.
 func (h *AdminHandler) ListBanners(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id, title, subtitle, image_url, target_url, display_order, is_active, created_at::text
@@ -315,7 +315,7 @@ func (h *AdminHandler) ListBanners(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, out, "")
 }
 
-// CreateBanner crée une bannière (parité Express POST /admin/banners).
+// CreateBanner crée une bannière.
 func (h *AdminHandler) CreateBanner(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeBannerInput(w, r)
 	if !ok {
@@ -336,7 +336,7 @@ func (h *AdminHandler) CreateBanner(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusCreated, map[string]any{"id": id}, "")
 }
 
-// UpdateBanner modifie une bannière (parité Express PUT /admin/banners/{id}).
+// UpdateBanner modifie une bannière.
 func (h *AdminHandler) UpdateBanner(w http.ResponseWriter, r *http.Request) {
 	bannerID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -369,7 +369,7 @@ func (h *AdminHandler) UpdateBanner(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, nil, "Bannière mise à jour")
 }
 
-// DeleteBanner supprime une bannière (parité Express DELETE).
+// DeleteBanner supprime une bannière.
 func (h *AdminHandler) DeleteBanner(w http.ResponseWriter, r *http.Request) {
 	bannerID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {

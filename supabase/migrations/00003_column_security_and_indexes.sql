@@ -1,4 +1,3 @@
--- +goose Up
 -- Durcissement des privilèges colonnes sur products (masquer les coûts et marges pour PostgREST anon/authenticated)
 REVOKE ALL ON products FROM anon, authenticated;
 GRANT SELECT (
@@ -21,8 +20,3 @@ CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders (customer_id, c
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product_created ON stock_movements (product_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs (created_at DESC);
 
--- +goose Down
-DROP INDEX IF EXISTS idx_audit_logs_created;
-DROP INDEX IF EXISTS idx_stock_movements_product_created;
-DROP INDEX IF EXISTS idx_orders_customer_created;
-DROP INDEX IF EXISTS idx_orders_status_payment;

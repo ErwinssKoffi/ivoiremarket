@@ -1,4 +1,3 @@
--- +goose Up
 -- Comptes clients dédiés (strictement isolés des rôles administrateurs user_profiles / user_roles)
 
 CREATE TABLE IF NOT EXISTS customer_accounts (
@@ -30,6 +29,3 @@ CREATE POLICY "backend_full_access_customer_accounts" ON customer_accounts
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON customer_accounts TO app_service;
 
--- +goose Down
-DROP POLICY IF EXISTS "backend_full_access_customer_accounts" ON customer_accounts;
-DROP TABLE IF EXISTS customer_accounts;

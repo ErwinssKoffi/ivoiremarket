@@ -14,6 +14,8 @@ tags:
   - name: Santé
   - name: Catalogue public
   - name: Commandes client
+  - name: Authentification client
+  - name: Webhooks
   - name: Admin Auth
   - name: Admin Produits & Catégories
   - name: Admin Commandes & Livraisons
@@ -147,27 +149,53 @@ paths:
         '200': { description: Statut, articles et historique de la commande }
         '404': { description: Réponse générique si commande ou téléphone invalide }
         '429': { description: Trop de tentatives }
+  /auth/telegram/link-code:
+    post:
+      tags: [Authentification client]
+      summary: Créer un lien Telegram à usage unique pour le compte client connecté
+      description: Le code expire après 10 minutes et n'est jamais réutilisable.
+      security:
+        - customerCookieAuth: []
+        - customerBearerAuth: []
+      responses:
+        '201':
+          description: Lien profond vers le bot Telegram
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      url: { type: string, format: uri }
+                      expires_in_seconds: { type: integer, const: 600 }
+        '401': { description: Session client requise }
+        '503': { description: Bot Telegram non configuré ou indisponible }
+  /webhooks/telegram:
+    servers:
+      - url: /
+        description: URL racine de l'API Go, hors préfixe /api/v1
+    post:
+      tags: [Webhooks]
+      summary: Réception sécurisée et dédupliquée des mises à jour Telegram
+      parameters:
+        - name: X-Telegram-Bot-Api-Secret-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '204': { description: Mise à jour traitée ou déjà traitée }
+        '401': { description: Secret du webhook invalide }
+        '503': { description: Mise à jour déjà en cours, Telegram peut réessayer }
+        '500': { description: Erreur temporaire de traitement }
 
-  /admin/bootstrap-status:
-    get:
-      tags: [Admin Auth]
-      summary: Indique si le bootstrap du premier compte propriétaire est requis
-      responses:
-        '200': { description: Statut du bootstrap }
-  /admin/bootstrap:
-    post:
-      tags: [Admin Auth]
-      summary: Crée le premier compte owner (verrouillé définitivement après exécution)
-      responses:
-        '201': { description: Compte owner créé et jeton de session retourné }
-        '403': { description: Bootstrap déjà verrouillé }
-  /admin/login:
-    post:
-      tags: [Admin Auth]
-      summary: Connexion back-office
-      responses:
-        '200': { description: Jeton Bearer et profil avec rôles }
-        '401': { description: Identifiants invalides }
   /admin/me:
     get:
       tags: [Admin Auth]
@@ -670,6 +698,14 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    customerCookieAuth:
+      type: apiKey
+      in: cookie
+      name: im_customer_session
+    customerBearerAuth:
+      type: http
+      scheme: bearer
+      description: Jeton de session client IvoireMarché
   schemas:
     CreateOrderRequest:
       type: object

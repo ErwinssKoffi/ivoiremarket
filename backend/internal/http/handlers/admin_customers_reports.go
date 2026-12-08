@@ -10,7 +10,7 @@ import (
 	"github.com/ivoiremarche/marketplace/backend/internal/http/response"
 )
 
-// ListCustomers liste les clients avec leurs agrégats de commandes (parité Express).
+// ListCustomers liste les clients avec leurs agrégats de commandes.
 func (h *AdminHandler) ListCustomers(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT c.id, c.full_name, c.phone_normalized, c.city, c.neighborhood, c.created_at::text, c.updated_at::text,
@@ -28,15 +28,15 @@ func (h *AdminHandler) ListCustomers(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type custDTO struct {
-		ID             string `json:"id"`
-		FullName       string `json:"full_name"`
+		ID              string `json:"id"`
+		FullName        string `json:"full_name"`
 		PhoneNormalized string `json:"phone_normalized"`
-		City           string `json:"city"`
-		Neighborhood   string `json:"neighborhood"`
-		CreatedAt      string `json:"created_at"`
-		UpdatedAt      string `json:"updated_at"`
-		OrdersCount    int64  `json:"orders_count"`
-		TotalPaidXOF   int64  `json:"total_paid_xof"`
+		City            string `json:"city"`
+		Neighborhood    string `json:"neighborhood"`
+		CreatedAt       string `json:"created_at"`
+		UpdatedAt       string `json:"updated_at"`
+		OrdersCount     int64  `json:"orders_count"`
+		TotalPaidXOF    int64  `json:"total_paid_xof"`
 	}
 	out := make([]custDTO, 0)
 	for rows.Next() {
@@ -48,7 +48,7 @@ func (h *AdminHandler) ListCustomers(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, out, "")
 }
 
-// GetCustomerByID retourne un client et son historique de commandes (parité Express).
+// GetCustomerByID retourne un client et son historique de commandes.
 func (h *AdminHandler) GetCustomerByID(w http.ResponseWriter, r *http.Request) {
 	custID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -78,14 +78,14 @@ func (h *AdminHandler) GetCustomerByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type orderDTO struct {
-		ID             string `json:"id"`
-		OrderNumber    string `json:"order_number"`
-		TotalXOF       int64  `json:"total_xof"`
-		Status         string `json:"status"`
-		PaymentStatus  string `json:"payment_status"`
-		DeliveryCity   string `json:"delivery_city"`
+		ID              string `json:"id"`
+		OrderNumber     string `json:"order_number"`
+		TotalXOF        int64  `json:"total_xof"`
+		Status          string `json:"status"`
+		PaymentStatus   string `json:"payment_status"`
+		DeliveryCity    string `json:"delivery_city"`
 		DeliveryCommune string `json:"delivery_commune"`
-		CreatedAt      string `json:"created_at"`
+		CreatedAt       string `json:"created_at"`
 	}
 	orders := make([]orderDTO, 0)
 	if rows, err := h.pool.Query(r.Context(),
@@ -101,25 +101,25 @@ func (h *AdminHandler) GetCustomerByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, r, http.StatusOK, map[string]any{
-		"id":                c.ID,
-		"full_name":         c.FullName,
-		"phone_normalized":  c.PhoneNormalized,
-		"city":              c.City,
-		"neighborhood":      c.Neighborhood,
-		"created_at":        c.CreatedAt,
-		"updated_at":        c.UpdatedAt,
-		"orders":            orders,
+		"id":               c.ID,
+		"full_name":        c.FullName,
+		"phone_normalized": c.PhoneNormalized,
+		"city":             c.City,
+		"neighborhood":     c.Neighborhood,
+		"created_at":       c.CreatedAt,
+		"updated_at":       c.UpdatedAt,
+		"orders":           orders,
 	}, "")
 }
 
-// SalesReport retourne les ventes par jour (60 derniers jours) et par zone (parité Express).
+// SalesReport retourne les ventes par jour (60 derniers jours) et par zone.
 func (h *AdminHandler) SalesReport(w http.ResponseWriter, r *http.Request) {
 	type dayDTO struct {
-		Day         string `json:"day"`
-		OrdersCount int64  `json:"orders_count"`
-		OrderedXOF  int64  `json:"ordered_xof"`
-		DeliveredXOF int64 `json:"delivered_xof"`
-		CollectedXOF int64 `json:"collected_xof"`
+		Day          string `json:"day"`
+		OrdersCount  int64  `json:"orders_count"`
+		OrderedXOF   int64  `json:"ordered_xof"`
+		DeliveredXOF int64  `json:"delivered_xof"`
+		CollectedXOF int64  `json:"collected_xof"`
 	}
 	daily := make([]dayDTO, 0)
 	if rows, err := h.pool.Query(r.Context(), `
@@ -172,7 +172,7 @@ func (h *AdminHandler) SalesReport(w http.ResponseWriter, r *http.Request) {
 	}, "")
 }
 
-// ProductsReport retourne la performance produits et la rotation des stocks (parité Express).
+// ProductsReport retourne la performance produits et la rotation des stocks.
 func (h *AdminHandler) ProductsReport(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT p.id, p.sku, p.name, p.status, p.sale_price_xof, p.landed_cost_xof,
@@ -195,17 +195,17 @@ func (h *AdminHandler) ProductsReport(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type rowDTO struct {
-		ID             string `json:"id"`
-		SKU            string `json:"sku"`
-		Name           string `json:"name"`
-		Status         string `json:"status"`
-		SalePriceXOF   int64  `json:"sale_price_xof"`
-		LandedCostXOF  int64  `json:"landed_cost_xof"`
-		QuantityOnHand int    `json:"quantity_on_hand"`
-		QuantityReserved int  `json:"quantity_reserved"`
-		OrderedUnits   int64  `json:"ordered_units"`
-		PaidUnits      int64  `json:"paid_units"`
-		PaidRevenueXOF int64  `json:"paid_revenue_xof"`
+		ID               string `json:"id"`
+		SKU              string `json:"sku"`
+		Name             string `json:"name"`
+		Status           string `json:"status"`
+		SalePriceXOF     int64  `json:"sale_price_xof"`
+		LandedCostXOF    int64  `json:"landed_cost_xof"`
+		QuantityOnHand   int    `json:"quantity_on_hand"`
+		QuantityReserved int    `json:"quantity_reserved"`
+		OrderedUnits     int64  `json:"ordered_units"`
+		PaidUnits        int64  `json:"paid_units"`
+		PaidRevenueXOF   int64  `json:"paid_revenue_xof"`
 	}
 	out := make([]rowDTO, 0)
 	for rows.Next() {

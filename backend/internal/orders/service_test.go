@@ -43,6 +43,43 @@ func TestRequestHashDeterminism(t *testing.T) {
 	if h1 != h2 {
 		t.Fatalf("hash non déterministe: %s != %s", h1, h2)
 	}
+	expectedTotal := int64(13500)
+	in.ExpectedTotalXOF = &expectedTotal
+	withExpectedTotal, err := RequestHash(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedTotal++
+	in.ExpectedTotalXOF = &expectedTotal
+	withDifferentExpectedTotal, err := RequestHash(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withExpectedTotal == withDifferentExpectedTotal {
+		t.Fatal("le devis attendu doit participer au hash d'idempotence")
+	}
+}
+
+func TestApplyPromotion(t *testing.T) {
+	tests := []struct {
+		name     string
+		base     int64
+		kind     string
+		value    int64
+		expected int64
+	}{
+		{name: "percentage", base: 10000, kind: "percent", value: 15, expected: 8500},
+		{name: "fixed amount", base: 10000, kind: "fixed_xof", value: 1200, expected: 8800},
+		{name: "discount cannot zero price", base: 1000, kind: "fixed_xof", value: 1000, expected: 1000},
+		{name: "unknown promotion", base: 1000, kind: "unknown", value: 100, expected: 1000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := applyPromotion(tt.base, tt.kind, tt.value); got != tt.expected {
+				t.Fatalf("applyPromotion() = %d, want %d", got, tt.expected)
+			}
+		})
+	}
 }
 
 func TestLandedCostAllocation(t *testing.T) {

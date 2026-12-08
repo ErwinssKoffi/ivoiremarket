@@ -9,7 +9,13 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./supabase/migrations:/docker-entrypoint-initdb.d
+      - ./backend/local_supabase_compat.sql:/docker-entrypoint-initdb.d/00000_supabase_compat.sql:ro
+      - ./supabase/migrations/00001_initial_schema.sql:/docker-entrypoint-initdb.d/00001_initial_schema.sql:ro
+      - ./supabase/migrations/00002_rls_and_roles.sql:/docker-entrypoint-initdb.d/00002_rls_and_roles.sql:ro
+      - ./supabase/migrations/00003_column_security_and_indexes.sql:/docker-entrypoint-initdb.d/00003_column_security_and_indexes.sql:ro
+      - ./supabase/migrations/00004_customer_accounts.sql:/docker-entrypoint-initdb.d/00004_customer_accounts.sql:ro
+      - ./supabase/migrations/00005_telegram_assistant.sql:/docker-entrypoint-initdb.d/00005_telegram_assistant.sql:ro
+      - ./supabase/seed/001_initial_catalog.sql:/docker-entrypoint-initdb.d/00006_initial_catalog.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -25,6 +31,17 @@ services:
       APP_ENV: development
       APP_PORT: 8080
       DATABASE_URL: postgres://postgres:postgres_dev_only_change_me@postgres:5432/ivoiremarche?sslmode=disable
+      CUSTOMER_SESSION_SECRET: ${CUSTOMER_SESSION_SECRET:-local-only-change-this-customer-session-secret}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-product-images}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_SUPPORT_CHAT_ID: ${TELEGRAM_SUPPORT_CHAT_ID:-}
+      TELEGRAM_SUPPORT_USER_IDS: ${TELEGRAM_SUPPORT_USER_IDS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CORS_ALLOWED_ORIGINS: http://localhost:3000
     depends_on:
       postgres:

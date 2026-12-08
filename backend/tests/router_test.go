@@ -71,9 +71,38 @@ func TestUniformNotFoundJSON(t *testing.T) {
 func TestConfigValidationProductionRequiresDatabaseURL(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("DATABASE_URL", "")
+	t.Setenv("CUSTOMER_SESSION_SECRET", "test-secret-with-more-than-32-characters")
 	cfg := config.Load()
 	if err := cfg.Validate(); err == nil {
 		t.Fatalf("Validate() doit échouer en production sans DATABASE_URL")
+	}
+}
+
+func TestConfigValidationRequiresDatabaseURLInDevelopment(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("DATABASE_URL", "")
+	cfg := config.Load()
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("Validate() doit échouer sans DATABASE_URL")
+	}
+}
+
+func TestConfigValidationRequiresStableCustomerSecretInProduction(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DATABASE_URL", "postgres://localhost/test")
+	t.Setenv("CUSTOMER_SESSION_SECRET", "short")
+	cfg := config.Load()
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("Validate() doit échouer avec un secret client trop court")
+	}
+}
+
+func TestSupabaseJWKSURLDefaultsFromSupabaseURL(t *testing.T) {
+	t.Setenv("SUPABASE_URL", "https://example.supabase.co/")
+	t.Setenv("SUPABASE_JWKS_URL", "")
+	cfg := config.Load()
+	if cfg.SupabaseJWKSURL != "https://example.supabase.co/auth/v1/.well-known/jwks.json" {
+		t.Fatalf("JWKS URL inattendue: %q", cfg.SupabaseJWKSURL)
 	}
 }
 

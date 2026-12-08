@@ -1,4 +1,3 @@
--- +goose Up
 -- Politiques RLS strictes, rôles SQL minimaux (sans BYPASSRLS) et Storage Buckets
 
 -- Rôle applicatif Go (à utiliser avec des permissions explicites)
@@ -114,5 +113,3 @@ VALUES
   ('banner-images', 'banner-images', TRUE, 8388608, ARRAY['image/jpeg', 'image/png', 'image/webp'])
 ON CONFLICT (id) DO NOTHING;
 
--- +goose Down
-DROP VIEW IF EXISTS public_catalog_products;

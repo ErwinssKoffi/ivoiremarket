@@ -10,14 +10,17 @@ import (
 
 	"github.com/ivoiremarche/marketplace/backend/internal/config"
 	httpapi "github.com/ivoiremarche/marketplace/backend/internal/http"
+	"github.com/ivoiremarche/marketplace/backend/internal/orders"
+	"github.com/ivoiremarche/marketplace/backend/internal/telegram"
 )
 
 // Application encapsule les dépendances principales du serveur HTTP Go.
 type Application struct {
-	Config config.Config
-	Logger *slog.Logger
-	Pool   *pgxpool.Pool
-	Server *http.Server
+	Config   config.Config
+	Logger   *slog.Logger
+	Pool     *pgxpool.Pool
+	Server   *http.Server
+	Telegram *telegram.Service
 }
 
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Application, error) {
@@ -33,7 +36,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Applicat
 		logger.Warn("DATABASE_URL non renseigné : API démarrée sans pool PostgreSQL actif (/ready renverra 503)")
 	}
 
-	router := httpapi.NewRouter(cfg, logger, pool)
+	telegramService := telegram.NewService(pool, cfg, orders.NewService(pool), logger)
+	router := httpapi.NewRouter(cfg, logger, pool, telegramService)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -44,14 +48,18 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Applicat
 	}
 
 	return &Application{
-		Config: cfg,
-		Logger: logger,
-		Pool:   pool,
-		Server: srv,
+		Config:   cfg,
+		Logger:   logger,
+		Pool:     pool,
+		Server:   srv,
+		Telegram: telegramService,
 	}, nil
 }
 
 func (a *Application) Run(ctx context.Context) error {
+	if a.Telegram != nil {
+		go a.Telegram.RunRetentionCleanup(ctx)
+	}
 	errCh := make(chan error, 1)
 
 	go func() {
