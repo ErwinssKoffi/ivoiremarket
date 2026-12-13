@@ -18,7 +18,9 @@
     "test:node": "node --experimental-strip-types --test tests/unit/format.test.ts",
     "test:go": "cd backend && go test ./...",
     "test:race": "cd backend && go test -race ./...",
-    "lint:go": "cd backend && go vet ./..."
+    "lint:go": "cd backend && go vet ./...",
+    "supabase": "npx --yes supabase@3.6.0",
+    "supabase:link": "npm run supabase -- link --project-ref ajfnfsizadoepqhhmtga"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
