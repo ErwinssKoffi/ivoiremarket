@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
@@ -37,14 +36,6 @@ import {
   AdminSettingsPage,
   AdminUsersPage,
 } from './pages/admin/AdminOperationsPage';
-import {
-  ADMIN_CONSOLE_EVENT,
-  isAdminConsoleUnlocked,
-  registerAdminConsoleCommands,
-} from './utils/adminConsole';
-
-registerAdminConsoleCommands();
-
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -55,22 +46,6 @@ const queryClient = new QueryClient({
 });
 
 function AdminRoutes() {
-  const [unlocked, setUnlocked] = useState(() => isAdminConsoleUnlocked());
-
-  useEffect(() => {
-    const sync = () => setUnlocked(isAdminConsoleUnlocked());
-    window.addEventListener(ADMIN_CONSOLE_EVENT, sync);
-    return () => window.removeEventListener(ADMIN_CONSOLE_EVENT, sync);
-  }, []);
-
-  if (!unlocked) {
-    return (
-      <StorefrontLayout>
-        <NotFoundPage />
-      </StorefrontLayout>
-    );
-  }
-
   return (
     <AdminAuthGate>
       <AdminLayout>

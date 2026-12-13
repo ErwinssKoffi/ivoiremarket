@@ -7,8 +7,35 @@
 
 ## 2. Parcours Administrateur (`/admin`)
 ### Étape A — Première connexion & Équipe
-- Créez le compte administrateur dans Supabase Auth, puis associez son UUID à un profil `user_profiles` et au rôle `owner` dans `user_roles`. La connexion à `/admin` utilise le JWT Supabase, vérifié par l'API Go.
-- Créez ensuite vos collaborateurs dans **Utilisateurs** (`manager`, `order_manager`, `inventory_manager`, `delivery_manager`).
+- Ouvrez directement `https://votre-site/admin`. La page de connexion est protégée par Supabase Auth et le rôle du compte est vérifié par l'API Go.
+- Pour le premier accès, créez/invitez votre compte dans **Supabase → Authentication → Users**, puis exécutez ce bloc dans le SQL Editor Supabase en remplaçant l'email et le nom. Aucun compte `owner` n'est créé automatiquement et il n'existe pas de route publique de bootstrap.
+  ```sql
+  DO $$
+  DECLARE
+    owner_email TEXT := lower('owner@example.com');
+    owner_auth_id UUID;
+    owner_profile_id UUID;
+  BEGIN
+    SELECT id INTO owner_auth_id
+    FROM auth.users
+    WHERE lower(email) = owner_email;
+
+    IF owner_auth_id IS NULL THEN
+      RAISE EXCEPTION 'Créez d’abord ce compte dans Supabase Auth';
+    END IF;
+
+    INSERT INTO public.user_profiles (auth_user_id, full_name, email, is_active)
+    VALUES (owner_auth_id, 'Nom du propriétaire', owner_email, TRUE)
+    ON CONFLICT (auth_user_id) DO UPDATE
+      SET full_name = EXCLUDED.full_name, email = EXCLUDED.email, is_active = TRUE
+    RETURNING id INTO owner_profile_id;
+
+    INSERT INTO public.user_roles (user_id, role)
+    VALUES (owner_profile_id, 'owner')
+    ON CONFLICT (user_id, role) DO NOTHING;
+  END $$;
+  ```
+- Connectez-vous sur `/admin` avec ce compte. La page **Utilisateurs** (`/admin/users`) permet ensuite au propriétaire d'ajouter des collaborateurs et de leur attribuer les rôles disponibles.
 
 ### Étape B — Approvisionnement Chine → Abidjan & Publication progressive
 Le seed initial charge le catalogue et les zones de livraison de la boutique; vérifiez le statut et le stock de chaque produit dans **Produits** et **Stocks** avant toute opération commerciale.

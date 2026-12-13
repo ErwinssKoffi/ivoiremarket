@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import App from '../App';
 import { useAuthStore } from '../stores/authStore';
 import { AdminAuthGate } from '../pages/admin/AdminAuthGate';
 import { AdminOrdersPage } from '../pages/admin/AdminOrdersPage';
@@ -29,6 +30,7 @@ function wrap(ui: React.ReactNode) {
 describe('Écrans d’administration critiques', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
     supabaseMocks.getSupabaseClient.mockReset().mockReturnValue({
       auth: {
         getSession: vi.fn().mockResolvedValue({ data: { session: null } }),
@@ -73,6 +75,15 @@ describe('Écrans d’administration critiques', () => {
     expect(await screen.findByText('Console protégée')).toBeInTheDocument();
     expect(useAuthStore.getState().user?.roles).toEqual(['owner']);
     expect(supabaseMocks.signInWithSupabase).toHaveBeenCalledWith('owner@ivoiremarche.ci', 'MotDePasseFort123!');
+  });
+
+  it('la route /admin affiche directement la connexion protégée', async () => {
+    window.history.replaceState(null, '', '/admin');
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Administration IvoireMarché/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email administrateur/i)).toBeInTheDocument();
   });
 
   it('AdminAuthGate explique la configuration requise sans appeler une API de secours', async () => {

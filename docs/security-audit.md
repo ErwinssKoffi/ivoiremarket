@@ -15,7 +15,7 @@ Ce document reprend les contrôles exigés avant toute ouverture au public sur S
 
 ## 3. Authentification & RBAC
 - [x] Inscription publique admin désactivée (`enable_signup = false` dans `supabase/config.toml`).
-- [x] Bootstrap sécurisé du premier compte `owner` uniquement lorsqu'aucun utilisateur admin n'existe, verrouillé dès la création.
+- [x] Aucun bootstrap public du rôle `owner`; le premier compte est provisionné manuellement via Supabase Auth et le SQL Editor (voir `docs/user-guide.md`).
 - [x] Vérification JWT (signature, issuer, audience, expiration) et lecture des rôles côté serveur uniquement.
 - [x] Protection contre l'auto-élévation de privilèges (`owner` requis pour modifier les rôles).
 
